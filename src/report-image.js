@@ -33,7 +33,8 @@ export function createReportImages(report) {
   return pages.map((charts, index) => {
     const canvas = document.createElement('canvas');
     canvas.width = width;
-    canvas.height = 260 + charts.reduce((sum, chart) =>
+    const comparisonSpace = report.comparison ? 42 : 0;
+    canvas.height = 260 + comparisonSpace + charts.reduce((sum, chart) =>
       sum + 58 + Math.max(1, chart.rows.length) * rowHeight, 0);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('無法產生圖片。');
@@ -42,7 +43,7 @@ export function createReportImages(report) {
     ctx.fillStyle = '#f3f6fa';
     ctx.fillRect(0, 0, width, canvas.height);
     ctx.fillStyle = '#eaf3f9';
-    ctx.fillRect(0, 0, width, 210);
+    ctx.fillRect(0, 0, width, 210 + comparisonSpace);
 
     writeText(ctx, `捷旭AI智慧助理 · ${report.roleLabel}`, margin, 46, '700 24px sans-serif', '#246694', contentWidth);
     writeText(ctx, report.heading, margin, 94, '700 36px sans-serif', '#163859', contentWidth);
@@ -50,7 +51,12 @@ export function createReportImages(report) {
     const info = ['發票價合計', report.updated, report.pilot ? '試用範圍' : '', pages.length > 1 ? `第 ${index + 1}／${pages.length} 張` : ''];
     writeText(ctx, info.filter(Boolean).join('  ·  '), margin, 188, '20px sans-serif', '#495967', contentWidth);
 
-    let y = 250;
+    if (report.comparison) {
+      writeText(ctx, `上月發票價 ${report.comparison.previous} · 月增減 ${report.comparison.change}`,
+        margin, 225, '22px sans-serif', '#163859', contentWidth);
+    }
+
+    let y = 250 + comparisonSpace;
     for (const chart of charts) {
       writeText(ctx, chart.title, margin, y, '700 29px sans-serif', '#163859', contentWidth);
       y += 56;
