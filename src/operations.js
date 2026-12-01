@@ -1,5 +1,5 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
-import { createReportImages } from './report-image.js?v=20261126-performance-fields';
+import { createReportImages } from './report-image.js?v=20261201-team-month-comparison';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -377,7 +377,30 @@ function reportChart(title, rows, ranked = false) {
   }) };
 }
 
-export function performanceReport(month, totalAmount, overview, queriedAt = new Date()) {
+export function previousReportMonth(month) {
+  if (!isMonth(month) || month === '0001-01') return null;
+  const [year, number] = month.split('-').map(Number);
+  if (number === 1) return `${String(year - 1).padStart(4, '0')}-12`;
+  return `${String(year).padStart(4, '0')}-${String(number - 1).padStart(2, '0')}`;
+}
+
+const reportPercent = new Intl.NumberFormat('zh-TW', {
+  style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'
+});
+
+export function reportComparison(total, previous) {
+  if (!Number.isFinite(previous)) return null;
+  const change = total - previous;
+  if (!Number.isFinite(change)) return null;
+  const rate = previous > 0 ? change / previous : null;
+  const amountLabel = `${change > 0 ? '+' : ''}${amountFormat.format(change)}`;
+  return {
+    previous: amountFormat.format(previous),
+    change: Number.isFinite(rate) ? `${amountLabel}（${reportPercent.format(rate)}）` : amountLabel
+  };
+}
+
+export function performanceReport(month, totalAmount, overview, queriedAt = new Date(), previousTotal = null) {
   const monthLabel = `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
   let roleLabel = '個人月報';
   let scopeLabel = '個人跟刀業績合計';
@@ -405,6 +428,7 @@ export function performanceReport(month, totalAmount, overview, queriedAt = new 
     total: amountFormat.format(totalAmount),
     updated: `查詢時間 ${reportTimeFormat.format(queriedAt)}`,
     pilot: overview?.pilot === true,
+    comparison: reportComparison(totalAmount, previousTotal),
     charts
   };
 }
@@ -430,6 +454,7 @@ function renderPerformanceReport(report) {
     ${report.pilot ? '<p>試用範圍 · 已指定的測試員工</p>' : ''}
     <p>發票價合計（TWD）</p>
     <strong>${report.total}</strong>
+    ${report.comparison ? `<p>上月發票價 ${report.comparison.previous} · 月增減 ${report.comparison.change}</p>` : ''}
     <p class="report-updated">${escapeHtml(report.updated)}</p>
     <button class="secondary" type="button" data-report-download>下載圖表（PNG）</button>
     <div data-report-images></div>
@@ -595,7 +620,18 @@ function bindRecords(root, request, page, refreshCustody) {
         throw new Error('查詢結果格式不正確，請稍後再試。');
       }
       if (report && !more) {
-        const reportData = performanceReport(month, totalAmount, result.overview);
+        let previousTotal = null;
+        const previousMonth = teamReport ? previousReportMonth(month) : null;
+        if (previousMonth) {
+          const previous = await queryRecords(previousMonth, null).catch(() => null);
+          if (previous?.overview?.scope === result.overview.scope
+            && previous.overview.scopeLabel === result.overview.scopeLabel
+            && previous.overview.pilot === result.overview.pilot
+            && !previous.records.length && previous.nextCursor == null) {
+            previousTotal = previous.totalAmount;
+          }
+        }
+        const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal);
         report.innerHTML = renderPerformanceReport(reportData);
         bindReportDownload(report, reportData);
         if (!teamReport && records.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
