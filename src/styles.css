@@ -117,6 +117,7 @@
 
 
 [data-owner-layout],
+[data-manager-layout],
 .owner-report {
   --owner-ink: #12352e;
   --owner-green: #08624c;
@@ -125,14 +126,14 @@
   color: var(--owner-ink);
 }
 
-[data-owner-layout] > h2 {
+:is([data-owner-layout], [data-manager-layout]) > h2 {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: .5rem;
 }
 
-[data-owner-layout] > h2 span {
+:is([data-owner-layout], [data-manager-layout]) > h2 span {
   color: var(--owner-green);
   font-size: .85rem;
   line-height: 1.5;

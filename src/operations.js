@@ -452,7 +452,7 @@ function renderPerformanceReport(report) {
       ${bars.length ? `<ul>${bars.join('')}</ul>` : '<p>目前沒有可顯示的人員。</p>'}</section>`;
   });
   return `<div class="report-total">
-    <p>${report.roleLabel}</p>
+    ${report.roleLabel === '主管月報' ? '' : `<p>${report.roleLabel}</p>`}
     <p>${escapeHtml(report.heading)}</p>
     ${report.pilot ? '<p>試用範圍 · 已指定的測試員工</p>' : ''}
     <p>發票價合計（TWD）</p>
@@ -631,6 +631,8 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       if (report && !more) {
         const ownerReport = result.overview?.scope === 'company' && result.overview.ownerReport;
         const section = form.parentElement;
+        const isManager = result.overview?.scope === 'region';
+        section.toggleAttribute('data-manager-layout', isManager);
         if (validOwnerReport(ownerReport, month)) {
           section.dataset.ownerLayout = '';
           const name = profileName.toLowerCase() === 'boss_test' ? 'boss_test' : profileName;
@@ -640,8 +642,13 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
         } else {
           if (section.hasAttribute('data-owner-layout')) {
             section.removeAttribute('data-owner-layout');
-            section.querySelector('h2').textContent = '跟刀業績月報';
             submit.textContent = '查詢最新業績';
+          }
+          const heading = section.querySelector('h2');
+          if (isManager) {
+            heading.innerHTML = `業務月報 <span>身份：${escapeHtml(profileName)}</span>`;
+          } else {
+            heading.textContent = '跟刀業績月報';
           }
           let previousTotal = null;
           const previousMonth = teamReport ? previousReportMonth(month) : null;
