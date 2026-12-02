@@ -1,5 +1,5 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
-import { createReportImages } from './report-image.js?v=20261201-team-month-comparison';
+import { createReportImages } from './report-image.js?v=20261202-visible-month-comparison';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -396,7 +396,8 @@ export function reportComparison(total, previous) {
   const amountLabel = `${change > 0 ? '+' : ''}${amountFormat.format(change)}`;
   return {
     previous: amountFormat.format(previous),
-    change: Number.isFinite(rate) ? `${amountLabel}（${reportPercent.format(rate)}）` : amountLabel
+    change: amountLabel,
+    rate: Number.isFinite(rate) ? reportPercent.format(rate) : (previous === 0 ? '上月為 0，無法計算' : '上月為負值，無法計算')
   };
 }
 
@@ -429,6 +430,7 @@ export function performanceReport(month, totalAmount, overview, queriedAt = new 
     updated: `查詢時間 ${reportTimeFormat.format(queriedAt)}`,
     pilot: overview?.pilot === true,
     comparison: reportComparison(totalAmount, previousTotal),
+    showComparison: (roleLabel !== '個人月報') && previousReportMonth(month) !== null,
     charts
   };
 }
@@ -454,11 +456,17 @@ function renderPerformanceReport(report) {
     ${report.pilot ? '<p>試用範圍 · 已指定的測試員工</p>' : ''}
     <p>發票價合計（TWD）</p>
     <strong>${report.total}</strong>
-    ${report.comparison ? `<p>上月發票價 ${report.comparison.previous} · 月增減 ${report.comparison.change}</p>` : ''}
     <p class="report-updated">${escapeHtml(report.updated)}</p>
     <button class="secondary" type="button" data-report-download>下載圖表（PNG）</button>
     <div data-report-images></div>
-  </div>${charts.join('')}`;
+  </div>${report.showComparison ? `<section class="report-chart">
+    <h3>與上月比較</h3>
+    ${report.comparison ? `<ul>
+      <li class="report-bar-label"><span>上月發票價合計</span><strong>${report.comparison.previous}</strong></li>
+      <li class="report-bar-label"><span>月增減金額</span><strong>${report.comparison.change}</strong></li>
+      <li class="report-bar-label"><span>月成長率</span><strong>${report.comparison.rate}</strong></li>
+    </ul>` : '<p>目前無法載入上月比較，請稍後再查詢。</p>'}
+  </section>` : ''}${charts.join('')}`;
 }
 
 function bindReportDownload(element, report) {

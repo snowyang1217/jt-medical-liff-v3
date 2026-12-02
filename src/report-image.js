@@ -33,7 +33,7 @@ export function createReportImages(report) {
   return pages.map((charts, index) => {
     const canvas = document.createElement('canvas');
     canvas.width = width;
-    const comparisonSpace = report.comparison ? 42 : 0;
+    const comparisonSpace = report.comparison ? 74 : (report.showComparison ? 42 : 0);
     canvas.height = 260 + comparisonSpace + charts.reduce((sum, chart) =>
       sum + 58 + Math.max(1, chart.rows.length) * rowHeight, 0);
     const ctx = canvas.getContext('2d');
@@ -54,6 +54,9 @@ export function createReportImages(report) {
     if (report.comparison) {
       writeText(ctx, `上月發票價 ${report.comparison.previous} · 月增減 ${report.comparison.change}`,
         margin, 225, '22px sans-serif', '#163859', contentWidth);
+      writeText(ctx, `月成長率 ${report.comparison.rate}`, margin, 258, '22px sans-serif', '#163859', contentWidth);
+    } else if (report.showComparison) {
+      writeText(ctx, '目前無法載入上月比較', margin, 225, '22px sans-serif', '#495967', contentWidth);
     }
 
     let y = 250 + comparisonSpace;
