@@ -1,6 +1,6 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
-import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-owner-dashboard';
-import { createReportImages } from './report-image.js?v=20261202-visible-month-comparison';
+import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-report-png-identity';
+import { createReportImages } from './report-image.js?v=20261202-report-png-identity';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -631,14 +631,14 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       if (report && !more) {
         const ownerReport = result.overview?.scope === 'company' && result.overview.ownerReport;
         const section = form.parentElement;
+        const identityName = profileName.toLowerCase() === 'boss_test' ? 'boss_test' : profileName;
         const isManager = result.overview?.scope === 'region';
         section.toggleAttribute('data-manager-layout', isManager);
         if (validOwnerReport(ownerReport, month)) {
           section.dataset.ownerLayout = '';
-          const name = profileName.toLowerCase() === 'boss_test' ? 'boss_test' : profileName;
-          section.querySelector('h2').innerHTML = `業務月報 <span>身份：${escapeHtml(name)}</span>`;
+          section.querySelector('h2').innerHTML = `業務月報 <span>身份：${escapeHtml(identityName)}</span>`;
           submit.textContent = '本月即時';
-          bindOwnerReport(report, month, totalAmount, ownerReport);
+          bindOwnerReport(report, month, totalAmount, ownerReport, identityName);
         } else {
           if (section.hasAttribute('data-owner-layout')) {
             section.removeAttribute('data-owner-layout');
@@ -663,7 +663,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
           }
           const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal);
           report.innerHTML = renderPerformanceReport(reportData);
-          bindReportDownload(report, reportData);
+          bindReportDownload(report, { ...reportData, identityName: teamReport ? identityName : '' });
         }
         if (!teamReport && records.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
       }
