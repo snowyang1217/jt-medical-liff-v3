@@ -100,6 +100,42 @@
   font-size: .875rem;
 }
 
+[data-records] [hidden] { display: none; }
+
+.sales-period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.sales-period legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sales-period label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  color: var(--navy);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sales-period label:has(:checked) { border-color: var(--navy); background: #eaf3f9; }
+.sales-period input { accent-color: var(--navy); }
+.report-total .sales-count { margin-top: 8px; }
+
 [data-report-images]:not(:empty) {
   margin-top: 12px;
   font-size: .875rem;

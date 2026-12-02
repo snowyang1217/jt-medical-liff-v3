@@ -14,7 +14,7 @@ function paginate(charts) {
         remaining = rowsPerImage;
       }
       const rows = chart.rows.slice(index, index + remaining - 1);
-      pages.at(-1).push({ title: chart.title, rows });
+      pages.at(-1).push({ ...chart, rows });
       remaining -= Math.max(rows.length, 1) + 1;
       index += rows.length;
     } while (index < chart.rows.length);
@@ -52,15 +52,18 @@ export function createReportImages(report) {
       ctx.textAlign = 'left';
     } else if (report.identityName) {
       ctx.textAlign = 'right';
-      writeText(ctx, '捷旭 AI 智能助理', width - margin, 34, '700 24px sans-serif', '#246694', contentWidth);
+      writeText(ctx, report.recordCount == null ? '捷旭 AI 智能助理' : '捷旭AI智慧助理',
+        width - margin, 34, '700 24px sans-serif', '#246694', contentWidth);
       writeText(ctx, `身份：${report.identityName}`, width - margin, 64, '600 20px sans-serif', '#163859', contentWidth);
       ctx.textAlign = 'left';
     } else {
       writeText(ctx, `捷旭AI智慧助理 · ${report.roleLabel}`, margin, 46, '700 24px sans-serif', '#246694', contentWidth);
     }
-    writeText(ctx, report.heading, margin, 94, '700 36px sans-serif', '#163859', contentWidth);
+    const heading = report.recordCount == null ? report.heading : `${report.roleLabel} · ${report.heading}`;
+    writeText(ctx, heading, margin, 94, '700 36px sans-serif', '#163859', contentWidth);
     writeText(ctx, report.total, margin, 152, '700 46px sans-serif', '#163859', contentWidth);
-    const info = ['發票價合計', report.updated, report.pilot ? '試用範圍' : '', pages.length > 1 ? `第 ${index + 1}／${pages.length} 張` : ''];
+    const info = ['發票價合計', report.recordCount == null ? '' : `跟刀紀錄 ${report.recordCount} 筆`,
+      report.updated, report.pilot ? '試用範圍' : '', pages.length > 1 ? `第 ${index + 1}／${pages.length} 張` : ''];
     writeText(ctx, info.filter(Boolean).join('  ·  '), margin, 188, '20px sans-serif', '#495967', contentWidth);
 
     if (report.comparison) {
@@ -76,7 +79,7 @@ export function createReportImages(report) {
       writeText(ctx, chart.title, margin, y, '700 29px sans-serif', '#163859', contentWidth);
       y += 56;
       if (!chart.rows.length) {
-        writeText(ctx, '目前沒有可顯示的人員。', margin, y, '22px sans-serif', '#495967', contentWidth);
+        writeText(ctx, chart.empty || '目前沒有可顯示的人員。', margin, y, '22px sans-serif', '#495967', contentWidth);
         y += rowHeight;
       }
       for (const row of chart.rows) {
@@ -95,6 +98,6 @@ export function createReportImages(report) {
     }
     const dataUrl = canvas.toDataURL('image/png');
     if (!dataUrl.startsWith('data:image/png;base64,')) throw new Error('無法產生圖片。');
-    return { dataUrl, filename: `捷旭跟刀業績-${report.month}${pages.length > 1 ? `-${index + 1}` : ''}.png` };
+    return { dataUrl, filename: `捷旭跟刀業績-${report.filenamePeriod || report.month}${pages.length > 1 ? `-${index + 1}` : ''}.png` };
   });
 }
