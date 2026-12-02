@@ -69,9 +69,11 @@ function recordsView(page) {
     <label><input type="radio" name="period" value="week"> 週報</label>
     <label><input type="radio" name="period" value="month" checked> 月報</label>
   </fieldset>` : '';
-  const weekField = page === 'report' ? `<div data-sales-week hidden>
-    ${input('weekDate', '選擇該週的任一天', 'date', `value="${today()}"`, false)}
-  </div>` : '';
+  const weekField = page === 'report' ? `<fieldset class="sales-week" data-sales-week aria-label="查詢週次" hidden>
+    <button type="button" class="secondary" data-week-step="-1">上一週</button>
+    <p data-week-range aria-live="polite">${salesWeekLabel(salesWeek(today()))}</p>
+    <button type="button" class="secondary" data-week-step="1">下一週</button>
+  </fieldset>` : '';
   return `<section aria-label="${title}"><h2>${title}</h2>
     <form data-records>${personalPeriod}${monthField}${weekField}<button class="primary" type="submit">${page === 'transfer' ? '更新交接紀錄' : page === 'report' ? '查詢最新業績' : '查詢'}</button></form>
     <p class="empty" data-list-status role="status"></p>
@@ -386,14 +388,20 @@ function reportChart(title, rows, ranked = false, format = amountFormat) {
   }) };
 }
 
-export function salesWeek(value) {
+export function salesWeek(value, offset = 0) {
   if (!isCalendarDate(value)) return null;
   const start = new Date(`${value}T00:00:00Z`);
   start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (offset) start.setUTCDate(start.getUTCDate() + offset * 7);
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6);
   const dates = [start, end].map((date) => date.toISOString().split('T')[0]);
   return dates.every(isCalendarDate) ? dates : null;
+}
+
+function salesWeekLabel(week) {
+  const days = week.map((date) => `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日`);
+  return `${days.join('至')}（七天）`;
 }
 
 export function personalSalesReport(month, week, records, totalAmount, queriedAt = new Date()) {
@@ -404,7 +412,7 @@ export function personalSalesReport(month, week, records, totalAmount, queriedAt
   }
   const productRows = Array.from(products, ([name, amount]) => ({ name, amount }))
     .sort((first, second) => second.amount - first.amount || first.name.localeCompare(second.name, 'zh-Hant'));
-  const heading = week ? `${week[0]} ～ ${week[1]}` : `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
+  const heading = week ? salesWeekLabel(week) : `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
   return {
     month,
     roleLabel: week ? '個人週報' : '個人月報',
@@ -569,7 +577,8 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
   const monthInput = form.elements.namedItem('month');
   const periodOptions = form.querySelector('[data-sales-period]');
   const weekField = form.querySelector('[data-sales-week]');
-  const weekInput = form.elements.namedItem('weekDate');
+  const weekRange = weekField?.querySelector('[data-week-range]');
+  let weekOffset = 0;
   const status = root.querySelector('[data-list-status]');
   const list = root.querySelector('[data-results]');
   const report = root.querySelector('[data-report-summary]');
@@ -683,11 +692,12 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       return;
     }
     const weekly = periodOptions && !periodOptions.hidden && form.elements.namedItem('period').value === 'week';
-    const week = weekly ? salesWeek(weekInput.value) : null;
+    const week = weekly ? salesWeek(today(), weekOffset) : null;
     if (weekly && !week) {
-      status.textContent = '請選擇有效的週報日期。';
+      status.textContent = '這一週超出可查詢的日期範圍。';
       return;
     }
+    if (week) weekRange.textContent = salesWeekLabel(week);
     const month = week ? week[0].slice(0, 7) : (monthInput?.value || '');
     if (model !== 'transfer' && !isMonth(month)) {
       status.textContent = '請選擇查詢月份。';
@@ -710,7 +720,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
     submit.disabled = true;
     next.disabled = true;
     if (page === 'report') monthInput.disabled = true;
-    if (periodOptions) periodOptions.disabled = weekInput.disabled = true;
+    if (periodOptions) periodOptions.disabled = weekField.disabled = true;
     status.textContent = '查詢中…';
     try {
       const result = await queryRecords(month, more ? cursor : null);
@@ -727,6 +737,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
         const exportIdentityName = isBossTest ? 'Boss_test' : profileName;
         const isManager = result.overview?.scope === 'region';
         periodOptions.hidden = teamReport;
+        weekField.hidden = teamReport || !week;
         section.toggleAttribute('data-manager-layout', isManager);
         if (!teamReport) {
           section.querySelector('h2').textContent = '個人業績統計';
@@ -798,7 +809,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       submit.disabled = false;
       next.disabled = false;
       if (page === 'report') monthInput.disabled = false;
-      if (periodOptions) periodOptions.disabled = weekInput.disabled = false;
+      if (periodOptions) periodOptions.disabled = weekField.disabled = false;
     }
   };
 
@@ -818,7 +829,14 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
     weekField.hidden = !weekly;
     void load();
   });
-  weekInput?.addEventListener('change', () => void load());
+  weekField?.querySelectorAll('[data-week-step]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const offset = weekOffset + Number(button.dataset.weekStep);
+      if (!salesWeek(today(), offset)) return;
+      weekOffset = offset;
+      void load();
+    });
+  });
   (pending ? root : list).addEventListener('submit', async (event) => {
     const action = event.target.closest('[data-response]');
     if (!action || readOnly) return;
