@@ -128,15 +128,17 @@
 [data-owner-layout] > h2 {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: .5rem;
 }
 
 [data-owner-layout] > h2 span {
-  border-radius: 999px;
-  background: var(--owner-mint);
   color: var(--owner-green);
-  padding: .35rem .8rem;
   font-size: .85rem;
+  line-height: 1.5;
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 [data-owner-layout] form {

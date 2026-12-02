@@ -518,7 +518,7 @@ function bindReportDownload(element, report) {
   });
 }
 
-function bindRecords(root, request, page, refreshCustody) {
+function bindRecords(root, request, page, refreshCustody, profileName) {
   const readOnly = root.hasAttribute('data-read-only');
   const form = root.querySelector('[data-records]');
   if (!form) return;
@@ -633,7 +633,8 @@ function bindRecords(root, request, page, refreshCustody) {
         const section = form.parentElement;
         if (validOwnerReport(ownerReport, month)) {
           section.dataset.ownerLayout = '';
-          section.querySelector('h2').innerHTML = '業務月報 <span>老闆視角</span>';
+          const name = profileName.toLowerCase() === 'boss_test' ? 'boss_test' : profileName;
+          section.querySelector('h2').innerHTML = `業務月報 <span>身份：${escapeHtml(name)}</span>`;
           submit.textContent = '本月即時';
           bindOwnerReport(report, month, totalAmount, ownerReport);
         } else {
@@ -771,7 +772,7 @@ export function bindOperation(root, profile, api = callApi) {
   const auth = { idToken: profile.idToken, lineUserId: profile.lineUserId };
   const request = (action, payload) => api(action, { auth, ...payload });
   const custody = page === 'transfer' ? bindCustody(root, request) : null;
-  const reloadRecords = bindRecords(root, request, page, custody?.refresh);
+  const reloadRecords = bindRecords(root, request, page, custody?.refresh, profile.name);
   const form = root.querySelector('[data-entry]');
   if (!form) return;
   const resetLookups = [...form.querySelectorAll('[data-lookup]')].map((box) => bindLookup(box, request, page));
