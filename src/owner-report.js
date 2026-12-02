@@ -92,8 +92,7 @@ function reportSlide(data, month, active, region, total, identityName) {
     ctx.fillStyle = '#fff';
     ctx.fillRect(45, 118, 1190, 538);
     ctx.textAlign = 'right';
-    text('捷旭 AI 智能助理', 1200, 42, '700 25px sans-serif');
-    text(`身份：${identityName}`, 1200, 72, '600 21px sans-serif');
+    text(`捷旭AI智慧助理　身份：${identityName}`, 1200, 48, '700 25px sans-serif');
     ctx.textAlign = 'left';
     text(`${monthLabel(month)}  ${heading}`, 80, 96, '700 36px sans-serif');
     if (active === 0) {
