@@ -134,6 +134,29 @@
 
 .sales-period label:has(:checked) { border-color: var(--navy); background: #eaf3f9; }
 .sales-period input { accent-color: var(--navy); }
+.sales-week {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.sales-week p {
+  margin: 0;
+  text-align: center;
+  color: var(--navy);
+  font-weight: 700;
+}
+
+[data-operation] .sales-week .secondary {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+
 .report-total .sales-count { margin-top: 8px; }
 
 [data-report-images]:not(:empty) {
