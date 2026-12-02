@@ -70,7 +70,7 @@ function reportTable(rows, total, totalLabel, people = false) {
   </table>`;
 }
 
-function reportSlide(data, month, active, region, total) {
+function reportSlide(data, month, active, region, total, identityName) {
   const pages = [];
   const heading = active === 0 ? '公司總覽' : active === 1 ? '各區業績與成長率' : `${region?.name ?? '區內'}人員業績與成長率`;
   const rows = active === 1 ? ranked(data.regions) : ranked(region?.people ?? []);
@@ -91,7 +91,10 @@ function reportSlide(data, month, active, region, total) {
     ctx.fillRect(0, 0, 1280, 720);
     ctx.fillStyle = '#fff';
     ctx.fillRect(45, 118, 1190, 538);
-    text('捷旭 AI 智慧助理 · 老闆視角', 80, 48, '600 23px sans-serif');
+    ctx.textAlign = 'right';
+    text('捷旭 AI 智能助理', 1200, 42, '700 25px sans-serif');
+    text(`身份：${identityName}`, 1200, 72, '600 21px sans-serif');
+    ctx.textAlign = 'left';
     text(`${monthLabel(month)}  ${heading}`, 80, 96, '700 36px sans-serif');
     if (active === 0) {
       text(currency.format(total), 80, 204, '700 62px sans-serif');
@@ -136,7 +139,7 @@ function reportSlide(data, month, active, region, total) {
   return pages;
 }
 
-export function bindOwnerReport(root, month, total, data) {
+export function bindOwnerReport(root, month, total, data, identityName) {
   let active = 0;
   let regionIndex = 0;
   const regions = ranked(data.regions);
@@ -180,7 +183,7 @@ export function bindOwnerReport(root, month, total, data) {
   }));
   root.querySelector('[data-owner-download]').addEventListener('click', () => {
     try {
-      const slides = reportSlide(data, month, active, regions[regionIndex], total);
+      const slides = reportSlide(data, month, active, regions[regionIndex], total, identityName);
       images.innerHTML = slides.map(({ url, filename }) =>
         `<section><img src="${url}" alt="業務月報簡報圖"><a href="${url}" download="${esc(filename)}">下載 PNG</a></section>`).join('');
     } catch {
