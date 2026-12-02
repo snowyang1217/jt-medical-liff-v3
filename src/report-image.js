@@ -45,7 +45,12 @@ export function createReportImages(report) {
     ctx.fillStyle = '#eaf3f9';
     ctx.fillRect(0, 0, width, 210 + comparisonSpace);
 
-    if (report.identityName) {
+    if (report.identityName && report.roleLabel === '老闆月報') {
+      ctx.textAlign = 'right';
+      writeText(ctx, `捷旭AI智慧助理　身份：${report.identityName}`,
+        width - margin, 46, '700 24px sans-serif', '#246694', contentWidth);
+      ctx.textAlign = 'left';
+    } else if (report.identityName) {
       ctx.textAlign = 'right';
       writeText(ctx, '捷旭 AI 智能助理', width - margin, 34, '700 24px sans-serif', '#246694', contentWidth);
       writeText(ctx, `身份：${report.identityName}`, width - margin, 64, '600 20px sans-serif', '#163859', contentWidth);
