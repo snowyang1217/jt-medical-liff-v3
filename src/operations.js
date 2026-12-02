@@ -1,6 +1,6 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
 import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-boss-export-header';
-import { createReportImages } from './report-image.js?v=20261203-sales-period';
+import { createReportImages } from './report-image.js?v=20261203-report-png-comparison';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
