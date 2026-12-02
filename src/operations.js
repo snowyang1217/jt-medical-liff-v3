@@ -1,6 +1,6 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
 import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-boss-export-header';
-import { createReportImages } from './report-image.js?v=20261202-boss-export-header';
+import { createReportImages } from './report-image.js?v=20261203-sales-period';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -64,8 +64,16 @@ function recordsView(page) {
   if (page === 'performance') return '';
   const title = page === 'transfer' ? '我的交接紀錄' : page === 'forecast' ? '我的預估紀錄' : '跟刀業績月報';
   const monthField = page === 'transfer' ? '' : input('month', '查詢月份', 'month', `value="${currentMonth()}"`);
+  const personalPeriod = page === 'report' ? `<fieldset class="sales-period" data-sales-period hidden>
+    <legend>統計週期</legend>
+    <label><input type="radio" name="period" value="week"> 週報</label>
+    <label><input type="radio" name="period" value="month" checked> 月報</label>
+  </fieldset>` : '';
+  const weekField = page === 'report' ? `<div data-sales-week hidden>
+    ${input('weekDate', '選擇該週的任一天', 'date', `value="${today()}"`, false)}
+  </div>` : '';
   return `<section aria-label="${title}"><h2>${title}</h2>
-    <form data-records>${monthField}<button class="primary" type="submit">${page === 'transfer' ? '更新交接紀錄' : page === 'report' ? '查詢最新業績' : '查詢'}</button></form>
+    <form data-records>${personalPeriod}${monthField}${weekField}<button class="primary" type="submit">${page === 'transfer' ? '更新交接紀錄' : page === 'report' ? '查詢最新業績' : '查詢'}</button></form>
     <p class="empty" data-list-status role="status"></p>
     ${page === 'report' ? '<div data-report-summary></div>' : ''}
     <div class="list" data-results></div>
@@ -359,7 +367,7 @@ function validChartRows(rows) {
     typeof row?.name === 'string' && row.name.trim() && Number.isFinite(row.amount));
 }
 
-function reportChart(title, rows, ranked = false) {
+function reportChart(title, rows, ranked = false, format = amountFormat) {
   const ordered = ranked ? [...rows].sort((first, second) => second.amount - first.amount) : rows;
   const [min, max] = ordered.reduce(([bottom, top], row) =>
     [Math.min(bottom, row.amount), Math.max(top, row.amount)], [0, 0]);
@@ -370,12 +378,46 @@ function reportChart(title, rows, ranked = false) {
     return {
       name: row.name,
       rank: ranked ? rank : 0,
-      amountLabel: amountFormat.format(row.amount),
+      amountLabel: format.format(row.amount),
       people: Number.isSafeInteger(row.salespersonCount) ? `${row.salespersonCount} 位業務` : '',
       width: Math.abs(row.amount) / range * 100,
       offset: (Math.min(row.amount, 0) - min) / range * 100
     };
   }) };
+}
+
+export function salesWeek(value) {
+  if (!isCalendarDate(value)) return null;
+  const start = new Date(`${value}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const dates = [start, end].map((date) => date.toISOString().split('T')[0]);
+  return dates.every(isCalendarDate) ? dates : null;
+}
+
+export function personalSalesReport(month, week, records, totalAmount, queriedAt = new Date()) {
+  const products = new Map();
+  for (const row of records) {
+    const name = row.label.trim() || '未命名商品';
+    products.set(name, (products.get(name) || 0) + row.quantity);
+  }
+  const productRows = Array.from(products, ([name, amount]) => ({ name, amount }))
+    .sort((first, second) => second.amount - first.amount || first.name.localeCompare(second.name, 'zh-Hant'));
+  const heading = week ? `${week[0]} ～ ${week[1]}` : `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
+  return {
+    month,
+    roleLabel: week ? '個人週報' : '個人月報',
+    heading,
+    total: amountFormat.format(totalAmount),
+    updated: `查詢時間 ${reportTimeFormat.format(queriedAt)}`,
+    recordCount: records.length,
+    filenamePeriod: week ? `${week[0]}_至_${week[1]}` : month,
+    charts: [{
+      ...reportChart('商品用量（實際數量）', productRows, false, quantityFormat),
+      empty: '這段期間沒有商品使用紀錄。'
+    }]
+  };
 }
 
 export function previousReportMonth(month) {
@@ -437,7 +479,7 @@ export function performanceReport(month, totalAmount, overview, queriedAt = new 
 }
 
 function renderPerformanceReport(report) {
-  const charts = report.charts.map(({ title, rows }) => {
+  const charts = report.charts.map(({ title, rows, empty = '目前沒有可顯示的人員。' }) => {
     const bars = rows.map((row) => `<li>
       <div class="report-bar-label">
         <span>${row.rank ? `<span class="report-rank">${row.rank}.</span> ` : ''}${escapeHtml(row.name)}
@@ -449,7 +491,7 @@ function renderPerformanceReport(report) {
       </div>
     </li>`);
     return `<section class="report-chart"><h3>${escapeHtml(title)}</h3>
-      ${bars.length ? `<ul>${bars.join('')}</ul>` : '<p>目前沒有可顯示的人員。</p>'}</section>`;
+      ${bars.length ? `<ul>${bars.join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`}</section>`;
   });
   return `<div class="report-total">
     ${report.roleLabel === '主管月報' ? '' : `<p>${report.roleLabel}</p>`}
@@ -457,6 +499,7 @@ function renderPerformanceReport(report) {
     ${report.pilot ? '<p>試用範圍 · 已指定的測試員工</p>' : ''}
     <p>發票價合計（TWD）</p>
     <strong>${report.total}</strong>
+    ${report.recordCount == null ? '' : `<p class="sales-count">跟刀紀錄 <b>${report.recordCount}</b> 筆</p>`}
     <p class="report-updated">${escapeHtml(report.updated)}</p>
     <button class="secondary" type="button" data-report-download>下載圖表（PNG）</button>
     <div data-report-images></div>
@@ -522,8 +565,11 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
   const readOnly = root.hasAttribute('data-read-only');
   const form = root.querySelector('[data-records]');
   if (!form) return;
-  const submit = form.querySelector('button');
+  const submit = form.querySelector('button[type="submit"]');
   const monthInput = form.elements.namedItem('month');
+  const periodOptions = form.querySelector('[data-sales-period]');
+  const weekField = form.querySelector('[data-sales-week]');
+  const weekInput = form.elements.namedItem('weekDate');
   const status = root.querySelector('[data-list-status]');
   const list = root.querySelector('[data-results]');
   const report = root.querySelector('[data-report-summary]');
@@ -541,6 +587,8 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
   let cursor = null;
   let loadedMonth = '';
   let loading = false;
+  let personalRows = null;
+  let personalOffset = 0;
   const model = page === 'report' ? 'performance' : page;
 
   const queryRecords = async (month, after) => {
@@ -557,6 +605,36 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       throw new Error('查詢結果格式不正確，請稍後再試。');
     }
     return { ...pageData, employeeId: result.employeeId, senderName: result.senderName };
+  };
+
+  const showMorePersonal = () => {
+    const rows = personalRows.slice(personalOffset, personalOffset + 50);
+    list.insertAdjacentHTML('beforeend', rows.map((row) => recordCard(page, row, readOnly)).join(''));
+    personalOffset += rows.length;
+    next.hidden = personalOffset >= personalRows.length;
+  };
+
+  const loadPersonal = async (month, week, firstPage) => {
+    const rows = new Map();
+    const months = week ? [...new Set(week.map((day) => day.slice(0, 7)))] : [month];
+    for (const periodMonth of months) {
+      let batch = periodMonth === month ? firstPage : await queryRecords(periodMonth, null);
+      const checked = new Set();
+      while (root.isConnected) {
+        if (batch.overview && batch.overview.scope !== 'personal') {
+          throw new Error('目前無法載入個人業績，請重新查詢。');
+        }
+        for (const row of batch.records) {
+          if (!week || (row.date >= week[0] && row.date <= week[1])) rows.set(row.id, row);
+        }
+        if (!batch.nextCursor) break;
+        if (checked.has(batch.nextCursor)) throw new Error('業績紀錄分頁重複，請重新查詢。');
+        checked.add(batch.nextCursor);
+        batch = await queryRecords(periodMonth, batch.nextCursor);
+      }
+      if (!root.isConnected) return [];
+    }
+    return [...rows.values()].sort((first, second) => second.date.localeCompare(first.date) || second.id - first.id);
   };
 
   const scanPending = async (firstPage, scan) => {
@@ -600,7 +678,17 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
 
   const load = async (more = false) => {
     if (loading) return;
-    const month = monthInput?.value || '';
+    if (more && personalRows !== null) {
+      showMorePersonal();
+      return;
+    }
+    const weekly = periodOptions && !periodOptions.hidden && form.elements.namedItem('period').value === 'week';
+    const week = weekly ? salesWeek(weekInput.value) : null;
+    if (weekly && !week) {
+      status.textContent = '請選擇有效的週報日期。';
+      return;
+    }
+    const month = week ? week[0].slice(0, 7) : (monthInput?.value || '');
     if (model !== 'transfer' && !isMonth(month)) {
       status.textContent = '請選擇查詢月份。';
       return;
@@ -609,6 +697,8 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
     if (!more) {
       list.replaceChildren();
       report?.replaceChildren();
+      personalRows = null;
+      personalOffset = 0;
       pending?.replaceChildren();
       pendingScan += 1;
       if (pendingLink) pendingLink.hidden = true;
@@ -620,6 +710,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
     submit.disabled = true;
     next.disabled = true;
     if (page === 'report') monthInput.disabled = true;
+    if (periodOptions) periodOptions.disabled = weekInput.disabled = true;
     status.textContent = '查詢中…';
     try {
       const result = await queryRecords(month, more ? cursor : null);
@@ -635,7 +726,23 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
         const identityName = isBossTest ? 'boss_test' : profileName;
         const exportIdentityName = isBossTest ? 'Boss_test' : profileName;
         const isManager = result.overview?.scope === 'region';
+        periodOptions.hidden = teamReport;
         section.toggleAttribute('data-manager-layout', isManager);
+        if (!teamReport) {
+          section.querySelector('h2').textContent = '個人業績統計';
+          section.setAttribute('aria-label', '個人業績統計');
+          const rows = await loadPersonal(month, week, result);
+          if (!root.isConnected) return;
+          const total = week ? rows.reduce((cents, row) => cents + Math.round(row.amount * 100), 0) / 100 : totalAmount;
+          const reportData = personalSalesReport(month, week, rows, total);
+          report.innerHTML = renderPerformanceReport(reportData);
+          bindReportDownload(report, { ...reportData, identityName: profileName });
+          personalRows = rows;
+          if (rows.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
+          showMorePersonal();
+          status.textContent = '';
+          return;
+        }
         if (validOwnerReport(ownerReport, month)) {
           section.dataset.ownerLayout = '';
           section.querySelector('h2').innerHTML = `業務月報 <span>身份：${escapeHtml(identityName)}</span>`;
@@ -667,7 +774,6 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
           report.innerHTML = renderPerformanceReport(reportData);
           bindReportDownload(report, { ...reportData, identityName: teamReport ? exportIdentityName : '' });
         }
-        if (!teamReport && records.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
       }
       if (page === 'transfer' && typeof result.senderName === 'string' && result.senderName.trim()) {
         const entry = root.querySelector('[data-entry]');
@@ -692,6 +798,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       submit.disabled = false;
       next.disabled = false;
       if (page === 'report') monthInput.disabled = false;
+      if (periodOptions) periodOptions.disabled = weekInput.disabled = false;
     }
   };
 
@@ -705,6 +812,13 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
     next.hidden = true;
     if (page === 'report') void load();
   });
+  periodOptions?.addEventListener('change', () => {
+    const weekly = form.elements.namedItem('period').value === 'week';
+    monthInput.closest('.field').hidden = weekly;
+    weekField.hidden = !weekly;
+    void load();
+  });
+  weekInput?.addEventListener('change', () => void load());
   (pending ? root : list).addEventListener('submit', async (event) => {
     const action = event.target.closest('[data-response]');
     if (!action || readOnly) return;
