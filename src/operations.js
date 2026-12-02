@@ -1,4 +1,5 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
+import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-owner-dashboard';
 import { createReportImages } from './report-image.js?v=20261202-visible-month-comparison';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
@@ -628,20 +629,34 @@ function bindRecords(root, request, page, refreshCustody) {
         throw new Error('查詢結果格式不正確，請稍後再試。');
       }
       if (report && !more) {
-        let previousTotal = null;
-        const previousMonth = teamReport ? previousReportMonth(month) : null;
-        if (previousMonth) {
-          const previous = await queryRecords(previousMonth, null).catch(() => null);
-          if (previous?.overview?.scope === result.overview.scope
-            && previous.overview.scopeLabel === result.overview.scopeLabel
-            && previous.overview.pilot === result.overview.pilot
-            && !previous.records.length && previous.nextCursor == null) {
-            previousTotal = previous.totalAmount;
+        const ownerReport = result.overview?.scope === 'company' && result.overview.ownerReport;
+        const section = form.parentElement;
+        if (validOwnerReport(ownerReport, month)) {
+          section.dataset.ownerLayout = '';
+          section.querySelector('h2').innerHTML = '業務月報 <span>老闆視角</span>';
+          submit.textContent = '本月即時';
+          bindOwnerReport(report, month, totalAmount, ownerReport);
+        } else {
+          if (section.hasAttribute('data-owner-layout')) {
+            section.removeAttribute('data-owner-layout');
+            section.querySelector('h2').textContent = '跟刀業績月報';
+            submit.textContent = '查詢最新業績';
           }
+          let previousTotal = null;
+          const previousMonth = teamReport ? previousReportMonth(month) : null;
+          if (previousMonth) {
+            const previous = await queryRecords(previousMonth, null).catch(() => null);
+            if (previous?.overview?.scope === result.overview.scope
+              && previous.overview.scopeLabel === result.overview.scopeLabel
+              && previous.overview.pilot === result.overview.pilot
+              && !previous.records.length && previous.nextCursor == null) {
+              previousTotal = previous.totalAmount;
+            }
+          }
+          const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal);
+          report.innerHTML = renderPerformanceReport(reportData);
+          bindReportDownload(report, reportData);
         }
-        const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal);
-        report.innerHTML = renderPerformanceReport(reportData);
-        bindReportDownload(report, reportData);
         if (!teamReport && records.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
       }
       if (page === 'transfer' && typeof result.senderName === 'string' && result.senderName.trim()) {
@@ -670,7 +685,11 @@ function bindRecords(root, request, page, refreshCustody) {
     }
   };
 
-  form.addEventListener('submit', (event) => { event.preventDefault(); void load(); });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (form.parentElement.hasAttribute('data-owner-layout')) monthInput.value = currentMonth();
+    void load();
+  });
   next.addEventListener('click', () => { void load(true); });
   monthInput?.addEventListener('change', () => {
     next.hidden = true;
@@ -784,3 +803,4 @@ export function bindOperation(root, profile, api = callApi) {
     });
   });
 }
+
