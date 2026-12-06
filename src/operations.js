@@ -1,6 +1,6 @@
 import { callApi } from './api.js?v=20261125-owner-pilot';
 import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-boss-export-header';
-import { createReportImages } from './report-image.js?v=20261203-report-png-comparison';
+import { createReportImages } from './report-image.js?v=20261206-manager-detail';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
@@ -381,6 +381,7 @@ function reportChart(title, rows, ranked = false, format = amountFormat) {
       name: row.name,
       rank: ranked ? rank : 0,
       amountLabel: format.format(row.amount),
+      comparison: row.comparison,
       people: Number.isSafeInteger(row.salespersonCount) ? `${row.salespersonCount} 位業務` : '',
       width: Math.abs(row.amount) / range * 100,
       offset: (Math.min(row.amount, 0) - min) / range * 100
@@ -452,7 +453,32 @@ export function reportComparison(total, previous) {
   };
 }
 
-export function performanceReport(month, totalAmount, overview, queriedAt = new Date(), previousTotal = null) {
+function managerCharts(overview, previous, managerName) {
+  const currentRows = overview.salespeople;
+  const previousRows = validChartRows(previous?.salespeople) ? previous.salespeople : [];
+  const currentCounts = new Map();
+  const previousByName = new Map();
+  for (const row of currentRows) currentCounts.set(row.name, (currentCounts.get(row.name) || 0) + 1);
+  for (const row of previousRows) {
+    previousByName.set(row.name, previousByName.has(row.name) ? null : row.amount);
+  }
+  const rows = currentRows.map((row) => ({
+    ...row,
+    comparison: (currentCounts.get(row.name) === 1
+      ? reportComparison(row.amount, previousByName.get(row.name)) : null)
+  }));
+  const self = currentCounts.get(managerName) === 1 ? rows.find((row) => row.name === managerName) : null;
+  const team = self ? rows.filter((row) => row !== self) : rows;
+  return [
+    { ...reportChart('我的業績', self ? [{ ...self, name: '本月發票價合計' }] : []),
+      empty: '目前無法核對主管本人的業績。', showRowComparison: true },
+    { ...reportChart(`${overview.scopeLabel.trim()}業務人員業績排名`, team, true),
+      empty: '目前沒有可顯示的業務人員。', showRowComparison: true }
+  ];
+}
+
+export function performanceReport(month, totalAmount, overview, queriedAt = new Date(), previousTotal = null,
+  previousOverview = null, managerName = '') {
   const monthLabel = `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
   let roleLabel = '個人月報';
   let scopeLabel = '個人跟刀業績合計';
@@ -468,8 +494,12 @@ export function performanceReport(month, totalAmount, overview, queriedAt = new 
     const name = overview.scopeLabel.trim();
     roleLabel = company ? '老闆月報' : '主管月報';
     scopeLabel = company ? `${name}全區跟刀業績合計` : `${name}區域跟刀業績合計`;
-    charts.push(reportChart(company ? '全體業務排名' : `${name}業務人員業績排名`, overview.salespeople, true));
-    if (company) charts.push(reportChart('各主管團隊業績', overview.supervisors, true));
+    if (company) {
+      charts.push(reportChart('全體業務排名', overview.salespeople, true));
+      charts.push(reportChart('各主管團隊業績', overview.supervisors, true));
+    } else {
+      charts.push(...managerCharts(overview, previousOverview, managerName));
+    }
   } else if (overview != null) {
     throw new Error('查詢結果格式不正確，請稍後再試。');
   }
@@ -487,7 +517,7 @@ export function performanceReport(month, totalAmount, overview, queriedAt = new 
 }
 
 function renderPerformanceReport(report) {
-  const charts = report.charts.map(({ title, rows, empty = '目前沒有可顯示的人員。' }) => {
+  const charts = report.charts.map(({ title, rows, showRowComparison, empty = '目前沒有可顯示的人員。' }) => {
     const bars = rows.map((row) => `<li>
       <div class="report-bar-label">
         <span>${row.rank ? `<span class="report-rank">${row.rank}.</span> ` : ''}${escapeHtml(row.name)}
@@ -497,6 +527,10 @@ function renderPerformanceReport(report) {
       <div class="report-bar-track" aria-hidden="true">
         <span style="inline-size:${row.width.toFixed(2)}%;inset-inline-start:${row.offset.toFixed(2)}%"></span>
       </div>
+      ${showRowComparison ? `<p class="report-row-comparison">${row.comparison
+        ? `<span>上月 ${row.comparison.previous}</span><span>增減 ${row.comparison.change}</span>
+          <span>成長率 ${row.comparison.rate}</span>`
+        : '<span>目前無法核對上月業績</span>'}</p>` : ''}
     </li>`);
     return `<section class="report-chart"><h3>${escapeHtml(title)}</h3>
       ${bars.length ? `<ul>${bars.join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`}</section>`;
@@ -771,6 +805,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
             heading.textContent = '跟刀業績月報';
           }
           let previousTotal = null;
+          let previousOverview = null;
           const previousMonth = teamReport ? previousReportMonth(month) : null;
           if (previousMonth) {
             const previous = await queryRecords(previousMonth, null).catch(() => null);
@@ -779,9 +814,11 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
               && previous.overview.pilot === result.overview.pilot
               && !previous.records.length && previous.nextCursor == null) {
               previousTotal = previous.totalAmount;
+              previousOverview = previous.overview;
             }
           }
-          const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal);
+          const reportData = performanceReport(month, totalAmount, result.overview, new Date(), previousTotal,
+            previousOverview, profileName);
           report.innerHTML = renderPerformanceReport(reportData);
           bindReportDownload(report, { ...reportData, identityName: teamReport ? exportIdentityName : '' });
         }
