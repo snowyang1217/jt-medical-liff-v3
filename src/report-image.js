@@ -35,7 +35,7 @@ export function createReportImages(report) {
     canvas.width = width;
     const comparisonSpace = report.comparison ? 108 : (report.showComparison ? 42 : 0);
     canvas.height = 260 + comparisonSpace + charts.reduce((sum, chart) =>
-      sum + 58 + Math.max(1, chart.rows.length) * rowHeight, 0);
+      sum + 58 + Math.max(1, chart.rows.length) * (chart.showRowComparison ? 95 : rowHeight), 0);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('無法產生圖片。');
 
@@ -93,7 +93,14 @@ export function createReportImages(report) {
         ctx.fillRect(margin, y + 12, contentWidth, 10);
         ctx.fillStyle = '#246694';
         ctx.fillRect(margin + contentWidth * row.offset / 100, y + 12, contentWidth * row.width / 100, 10);
-        y += rowHeight;
+        if (chart.showRowComparison) {
+          const comparison = row.comparison;
+          const line = comparison
+            ? `上月 ${comparison.previous}　增減 ${comparison.change}　成長率 ${comparison.rate}`
+            : '目前無法核對上月業績';
+          writeText(ctx, line, margin, y + 52, '20px sans-serif', '#495967', contentWidth);
+        }
+        y += chart.showRowComparison ? 95 : rowHeight;
       }
       y += 2;
     }
