@@ -4,7 +4,7 @@ const origin='https://snowyang1217.github.io'
 const legacy=new Set(['GET_PROFILE','CREATE_RECORD','SEARCH_TENDER','SEARCH_INVENTORY','SEARCH_REFERENCES','LIST_OWN_RECORDS','RESPOND_TRANSFER'])
 const operations=new Map([
  ['BIND_VERIFY','verify'],['BIND_LIST','list'],['BIND_APPLY','apply'],
- ['BIND_STATUS','status'],['BIND_WITHDRAW','withdraw'],['BIND_QUEUE','queue'],
+ ['BIND_STATUS','status'],['BIND_RECEIPT','receipt'],['BIND_WITHDRAW','withdraw'],['BIND_QUEUE','queue'],
  ['BIND_APPROVE','approve'],['BIND_REJECT','reject'],['BIND_ROTATE','rotate']
 ])
 function allowed(action,model,field){
@@ -114,3 +114,4 @@ export class Enrollment {
   }
  }
 }
+
