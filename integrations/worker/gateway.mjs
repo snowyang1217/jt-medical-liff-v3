@@ -79,7 +79,7 @@ export default {
 function directory(env){
  async function rpc(operation,params){
   const r=await fetch(env.BIND_DIRECTORY_URL,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
-   headers:{'Content-Type':'application/json','X-Gateway-Secret':env.BIND_DIRECTORY_SECRET},
+   headers:{'Content-Type':'application/json','x-make-apikey':env.BIND_DIRECTORY_SECRET},
    body:JSON.stringify({operation,company:env.BIND_COMPANY,params})})
   if(!r.ok)throw Error()
   const result=await r.json()
