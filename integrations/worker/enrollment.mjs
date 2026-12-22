@@ -43,6 +43,15 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
     }
     if(op==='list'||op==='apply')gate(actor)
     const staff=await directory.byLine(actor)
+    if(op==='status'){
+      run("DELETE FROM requests WHERE state='pending' AND expires<=?",clock())
+      if(staff!==null){
+        check(staff && staff.company===company && staff.lineId===actor)
+        if(staff.active!==true||staff.enabled!==true)return 'disabled'
+        return staff.canReview===true && ['內勤','老闆'].includes(staff.role)?'reviewer':'bound'
+      }
+      return run('SELECT state FROM requests WHERE actor=?',actor)[0]?.state || 'new'
+    }
     const manager=staff && staff.active===true && staff.enabled===true && staff.company===company &&
       staff.lineId===actor && staff.canReview===true && ['內勤','老闆'].includes(staff.role)
     if(['rotate','queue','approve','reject'].includes(op)){
@@ -56,7 +65,7 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
       if(op==='queue'){
         return Promise.all(pending().map(async r=>{
           const e=await directory.employee(r.employee)
-          check(eligible(e) && e.id===r.employee && e.stamp===r.stamp)
+          if(!eligible(e)||e.id!==r.employee||e.stamp!==r.stamp)return {request:r.id,stale:true}
           return {request:r.id,name:e.name,area:e.area,department:e.department,role:e.role}
         }))
       }
@@ -83,7 +92,11 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
       check(run("DELETE FROM requests WHERE actor=? AND state='pending' RETURNING id",actor).length)
       return '已撤回'
     }
-    if(op==='status')return run('SELECT state FROM requests WHERE actor=?',actor)[0]?.state || 'new'
+    if(op==='receipt'){
+      const r=pending().find(item=>item.actor===actor)
+      check(r)
+      return r.id.slice(0,8).toUpperCase()
+    }
     gate(actor)
     if(op==='list'){
       const rows=await directory.list()
