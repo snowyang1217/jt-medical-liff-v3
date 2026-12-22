@@ -83,3 +83,25 @@ test('查詢期間換碼，不核發舊碼權限',async()=>{
  await assert.rejects(h(a,'verify',pin))
  await assert.rejects(h(a,'list'))
 })
+
+test('本人核對碼、主管與審核人的入口分流',async()=>{
+ const {h,apply}=await setup()
+ assert.equal(await h(m,'status'),'reviewer')
+ assert.equal(await h(s,'status'),'bound')
+ await apply(a)
+ assert.equal(await h(a,'status'),'pending')
+ const [r]=await h(m,'queue')
+ assert.equal(await h(a,'receipt'),r.request.slice(0,8).toUpperCase())
+ await assert.rejects(h(b,'receipt'))
+ await h(m,'approve',{...r,confirmed:true})
+ assert.equal(await h(a,'status'),'bound')
+})
+test('失效的待審紀錄只能退回',async()=>{
+ const {h,apply,e}=await setup()
+ await apply(a);e.active=false
+ const [r]=await h(m,'queue')
+ assert.equal(r.stale,true)
+ await assert.rejects(h(m,'approve',{...r,confirmed:true}))
+ await h(m,'reject',r)
+ assert.equal(await h(a,'status'),'new')
+})
