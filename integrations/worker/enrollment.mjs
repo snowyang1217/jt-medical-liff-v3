@@ -6,6 +6,10 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
   run('CREATE TABLE IF NOT EXISTS attempts (actor TEXT PRIMARY KEY, count INTEGER, until_ms INTEGER, version TEXT)')
   run("CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, actor TEXT UNIQUE, employee INTEGER UNIQUE, stamp TEXT, state TEXT, expires INTEGER)")
   run('CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY, digest TEXT, version TEXT)')
+  run('CREATE TABLE IF NOT EXISTS expiry (id INTEGER PRIMARY KEY, version TEXT, deadline INTEGER)')
+  function current(){
+    return run('SELECT c.* FROM config c JOIN expiry x ON x.version=c.version WHERE x.deadline>?',clock())[0]
+  }
   const key = crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign'])
   async function digest(code) {
     if(typeof code!=='string'||!/^[0-9]{6}$/.test(code)) throw Error('請輸入六位數字')
@@ -17,7 +21,7 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
   const pending = () => run("SELECT * FROM requests WHERE state='pending' AND expires>?",clock())
   function check(ok){ if(!ok) throw Error('無法處理，請重新確認或聯絡內勤') }
   function gate(actor) {
-    check(run('SELECT 1 FROM attempts a JOIN config c ON a.version=c.version WHERE actor=? AND until_ms>? AND count=0',actor,clock()).length)
+    check(current() && run('SELECT 1 FROM attempts a JOIN config c ON a.version=c.version WHERE actor=? AND until_ms>? AND count=0',actor,clock()).length)
   }
   return async function handle(actor,op,data={}) {
     check(typeof actor==='string' && /^U[0-9a-f]{32}$/.test(actor))
@@ -28,13 +32,13 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
       const prev=run('SELECT * FROM attempts WHERE actor=?',actor)[0]
       const n=prev && prev.until_ms>now ? prev.count : 0
       if(n>=5)throw Error('請稍後再試')
-      const cfg=run('SELECT * FROM config')[0]
+      const cfg=current()
       const failures=run('SELECT SUM(count) AS total FROM attempts WHERE count>0')[0].total
       if(failures>=30)throw Error('請稍後再試')
       const ok=cfg?.digest===hash
       if(ok){
         check((await directory.byLine(actor))===null)
-        check(run('SELECT version FROM config')[0]?.version===cfg.version)
+        check(current()?.version===cfg.version)
         check(!run('SELECT 1 FROM attempts WHERE actor=? AND count>=5 AND until_ms>?',actor,clock()).length)
       }
       run('INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)',actor,ok?0:n+1,now+(ok?300000:60000),ok?cfg.version:null)
@@ -59,15 +63,27 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
       if(op==='rotate'){
         const hash=await digest(data.code)
         check(!run('SELECT 1 FROM config WHERE digest=?',hash).length)
-        run('INSERT OR REPLACE INTO config VALUES(1,?,?)',hash,crypto.randomUUID())
+        const version=crypto.randomUUID()
+        run('INSERT OR REPLACE INTO config VALUES(1,?,?)',hash,version)
+        run('INSERT OR REPLACE INTO expiry VALUES(1,?,?)',version,clock()+1800000)
         return '已更換'
       }
       if(op==='queue'){
-        return Promise.all(pending().map(async r=>{
-          const e=await directory.employee(r.employee)
+        const requests=pending()
+        if(!requests.length)return []
+        const rows=await directory.list()
+        const employees=new Map()
+        for(const e of rows){
+          if(e.company!==company)continue
+          check(!employees.has(e.id))
+          employees.set(e.id,e)
+        }
+        const live=new Set(pending().map(r=>r.id))
+        return requests.filter(r=>live.has(r.id)).map(r=>{
+          const e=employees.get(r.employee)
           if(!eligible(e)||e.id!==r.employee||e.stamp!==r.stamp)return {request:r.id,stale:true}
           return {request:r.id,name:e.name,area:e.area,department:e.department,role:e.role}
-        }))
+        })
       }
       const r=pending().find(v=>v.id===data.request)
       check(r && r.actor!==actor)
@@ -77,7 +93,7 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
       }
       check(data.confirmed===true)
       const e=await directory.employee(r.employee)
-      check(eligible(e)&&e.id===r.employee&&e.stamp===r.stamp && !(await directory.byLine(r.actor)))
+      check(eligible(e)&&e.id===r.employee&&e.stamp===r.stamp && (await directory.byLine(r.actor))===null)
       check(run("UPDATE requests SET state='writing' WHERE id=? AND state='pending' AND expires>? RETURNING id",r.id,clock()).length)
       // Unknown write outcome stays locked until reconciliation. Never retry blindly.
       await directory.bindIfUnchanged({company,employee:e.id,stamp:r.stamp,lineId:r.actor,reviewer:staff.id,request:r.id})
