@@ -1,0 +1,13 @@
+{
+  "name": "jt-enrollment-staging",
+  "main": "gateway.mjs",
+  "compatibility_date": "2026-01-01",
+  "vars": {
+    "BIND_ENABLED": "false",
+    "BIND_WRITES": "false"
+  },
+  "durable_objects": {
+    "bindings": [{"name":"ENROLLMENT","class_name":"Enrollment"}]
+  },
+  "migrations":[{"tag":"v1","new_sqlite_classes":["Enrollment"]}]
+}
