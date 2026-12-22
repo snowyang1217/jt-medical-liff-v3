@@ -30,6 +30,12 @@ function args(op,d={}){
 const asJSON=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
 export default {
  async fetch(request,env){
+  if(request.method==='GET' && new URL(request.url).pathname==='/health'){
+   const ready=typeof env.ENROLLMENT?.idFromName==='function'
+   return new Response('捷旭員工綁定｜測試版 JT-01\n'+(ready?'測試程式已部署，已偵測到儲存繫結。':'測試程式已部署，尚未偵測到儲存繫結。')+'\n本頁未測試 LINE 登入或 Odoo 連線。',{
+    status:ready?200:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}
+   })
+  }
   const same=request.headers.get('Origin')===origin
   const headers={'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type',Vary:'Origin','Cache-Control':'no-store'}
   if(same)headers['Access-Control-Allow-Origin']=origin
