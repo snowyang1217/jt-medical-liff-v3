@@ -11,7 +11,16 @@
   </head>
   <body>
     <div id="app" aria-live="polite"></div>
-    <script type="module" src="src/app.js?v=20261222-session"></script>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      let onsite = params.get('page') === 'onsite';
+      try {
+        const state = new URL(params.get('liff.state') || '/', location.origin);
+        onsite ||= state.origin === location.origin && state.searchParams.get('page') === 'onsite';
+      } catch {}
+      if (onsite) import('./src/onsite.js?v=1');
+      else import('./src/app.js?v=20261222-session');
+    </script>
   </body>
 </html>
 
