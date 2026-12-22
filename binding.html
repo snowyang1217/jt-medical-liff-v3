@@ -1,0 +1,122 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>捷旭 AI 智慧助理｜員工綁定測試</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf4f6;font:17px/1.65 system-ui,sans-serif;color:#18394f}main{max-width:460px;margin:auto;min-height:100dvh;background:white}header{padding:19px;background:#103b52;color:white;font-weight:700}header b{color:#6ce4ca;font-size:22px}section{padding:23px}h1{font-size:26px;margin:0 0 10px}p{margin:8px 0 18px;color:#415d70;white-space:pre-line}button,input{width:100%;font:inherit;min-height:55px;margin:7px 0;padding:12px;border-radius:14px;border:1px solid #bfcfd9}button{background:#006f65;color:white;font-weight:650;cursor:pointer}button.alt{background:white;color:#075f59}button.person{white-space:pre-line;text-align:left;padding-left:20px;background:#f2faf9;color:#154655}button:disabled{background:#dce6ea;color:#506678}input{letter-spacing:5px;text-align:center;font-size:23px}strong{display:block;background:#e3f6f1;padding:14px;border-radius:12px;color:#005d51;white-space:pre-line;overflow-wrap:anywhere;margin:12px 0}label{display:flex;align-items:center;gap:10px}input[type=checkbox]{width:24px;flex:none}footer{padding:15px;text-align:center;font-size:14px;color:#516878}
+</style>
+<script defer src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<main><header><b>✚</b>　捷旭 AI 智慧助理</header><section aria-live="polite">正在確認 LINE 登入狀態…</section><footer>員工綁定 · 測試環境</footer></main>
+<script type="module">
+const panel=document.querySelector('section')
+const url='https://jt-medical-liff-v3.snowyang1217.workers.dev'
+function add(tag,text,cls=''){
+ const el=document.createElement(tag)
+ el.textContent=text;el.className=cls;panel.append(el);return el
+}
+function page(title,info){
+ panel.replaceChildren();add('h1',title);if(info)add('p',info);scrollTo(0,0)
+}
+let busy=false
+async function safe(fn){
+ if(busy)return
+ busy=true
+ try{await fn()}catch(e){
+  page('請再確認',e.hint||'目前無法確認結果。請先查看最新狀態，避免重複送出。')
+  button('查看最新狀態',start)
+ }finally{busy=false}
+}
+function button(text,fn,cls=''){
+ const el=add('button',text,cls);el.onclick=()=>safe(fn);return el
+}
+function fail(hint){throw Object.assign(Error(),{hint})}
+async function api(action,data={}){
+ const idToken=window.liff.getIDToken()
+ if(!idToken)fail('請從 LINE 重新開啟員工綁定。')
+ page('處理中…','請稍候，不必重複點選。')
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'BIND_'+action,data,auth:{idToken}}),signal:AbortSignal.timeout(16000)})
+ const body=await r.json()
+ if(!r.ok||!body.ok)fail(body.message||'暫時無法連線。')
+ return body.data
+}
+function pin(change=false){
+ page(change?'設定公司申請碼':'請輸入公司申請碼',change?'請私下提供給新進員工。更換後舊碼將失效。':'向內勤索取六位數字，請勿輸入 LINE 密碼。')
+ const input=add('input','')
+ input.type='password';input.inputMode='numeric';input.maxLength=6;input.autocomplete='off';input.setAttribute('aria-label','六位數申請碼')
+ const error=add('p','')
+ const next=button(change?'確認更換':'下一步，選擇姓名',async()=>{
+  const code=input.value
+  if(!/^[0-9]{6}$/.test(code)){error.textContent='請填滿六位數字。';return}
+  input.value=''
+  if(change){await api('ROTATE',{code});return done('申請碼已更換')}
+  await api('VERIFY',{code});await list()
+ })
+ input.onkeydown=e=>{if(e.key==='Enter')next.click()}
+ button(change?'取消':'沒有申請碼？',change?start:help,'alt')
+}
+function help(){
+ page('請聯絡內勤','請內勤協助確認員工資料和申請碼。同名又無法分辨時，請先不要送出。')
+ button('返回',start)
+}
+const profile=e=>[e.name,[e.area,e.department].filter(Boolean).join(' · ')].join('\n')
+async function list(){
+ const rows=await api('LIST')
+ page(rows.length?'請選自己的名字':'目前沒有可綁定的名單','請核對區域和部門。')
+ for(const e of rows){
+  const name=profile(e)
+  button(name,async()=>{
+   if(rows.filter(x=>profile(x)===name).length!==1)return help()
+   const me=await window.liff.getProfile()
+   page('這是你的資料嗎？','請確認姓名、部門和 LINE 帳號。')
+   add('strong',name+'\nLINE 暱稱：'+me.displayName)
+   button('是我本人，送出申請',async()=>{await api('APPLY',{employee:e.id});await pending()})
+   button('選錯了，回去重選',list,'alt')
+  },'person')
+ }
+ button('找不到名字或無法分辨',help,'alt')
+}
+async function pending(){
+ const receipt=await api('RECEIPT')
+ page('申請已送出','請當面或用公司原有電話向內勤核對下方代碼。請勿公開分享。')
+ add('strong','申請核對碼　'+receipt)
+ button('查看審核結果',start)
+ button('選錯了，撤回申請',()=>confirmAction('撤回這次申請？','WITHDRAW',{},'已撤回申請'),'alt')
+}
+function done(title){page(title);button('查看最新狀態',start)}
+function confirmAction(title,action,data,msg){
+ page(title);button('確認',async()=>{await api(action,data);done(msg)});button('取消',start,'alt')
+}
+async function queue(){
+ const rows=await api('QUEUE')
+ page('待審核申請 · '+rows.length,rows.length?'選擇一筆申請進行核對。':'目前沒有待審核的申請。')
+ for(const r of rows){
+  const label=(r.stale?'員工資料已異動':profile(r))+'\n核對碼 '+r.request.slice(0,8).toUpperCase()
+  button(label,()=>{
+   page('核對員工身分',r.stale?'請退回後重新申請。':'請當面或透過公司原有電話，請本人讀出核對碼。')
+   add('strong',label+(r.role?'\n職務：'+r.role:''))
+   if(!r.stale){
+    const line=add('label','');const check=document.createElement('input');check.type='checkbox';line.append(check,'已核對本人、職務及核對碼')
+    const ok=button('確認開通',async()=>{if(check.checked){await api('APPROVE',{request:r.request,confirmed:true});done('已確認開通')}})
+    ok.disabled=true;check.onchange=()=>ok.disabled=!check.checked
+   }
+   button('退回申請',()=>confirmAction('確認退回這筆申請？','REJECT',{request:r.request},'已退回申請'),'alt')
+   button('返回清單',queue,'alt')
+  },'person')
+ }
+ button('更新清單',queue,'alt');button('設定公司申請碼',()=>pin(true),'alt')
+}
+let initialized=false
+async function start(){
+ if(!window.liff)fail('LINE 服務未載入，請關閉後重新開啟。')
+ if(!initialized){await window.liff.init({liffId:'2010246946-vgITecru'});initialized=true}
+ if(!window.liff.isLoggedIn()){page('請登入 LINE');button('使用 LINE 登入',()=>window.liff.login());return}
+ const state=await api('STATUS')
+ if(state==='new')return pin()
+ if(state==='pending')return pending()
+ if(state==='reviewer')return queue()
+ if(state==='bound')return page('已完成綁定','請回到捷旭官方帳號使用功能。')
+ if(state==='disabled')return page('帳號已停用','請聯絡內勤確認。')
+ page('內勤正在核對','尚未確認寫入結果，請勿重新申請。');button('查看最新狀態',start)
+}
+safe(start)
+</script></html>
