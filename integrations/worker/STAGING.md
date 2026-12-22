@@ -6,7 +6,7 @@
 
 ## 獨立 Make 情境合約（尚未建置）
 
-先驗 X-Gateway-Secret 與固定公司，再依 operation 處理 params。失敗需回錯誤，禁止把逾時或重複紀錄當作查無資料。成功回傳 {ok:true,data:...}。禁止記錄完整憑證及員工資料。
+Make Custom webhook 啟用 API Key authentication，金鑰與測試 Worker 的 BIND_DIRECTORY_SECRET 相同，由 x-make-apikey 傳送。先驗固定公司，再依 operation 處理 params。失敗需回錯誤，禁止把逾時或重複紀錄當作查無資料。成功回傳 {ok:true,data:...}。禁止記錄完整憑證及員工資料。
 
 - lookup 使用 lineId 核對所有綁定含停用，僅確認無綁定才回 null。管理者需有獨立查證的後台權限 canReview，角色值為內勤或老闆。
 - employee 使用 id 讀取單筆。list 回傳可申請的在職員工陣列，排除歸戶專用人員。欄位 id 數值、company 字串、name、area、department、role、active、enabled、allowBinding、lineId、stamp 版本。布林欄位不可傳字串。
