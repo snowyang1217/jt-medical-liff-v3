@@ -1,4 +1,4 @@
-import { getProfile, callApi } from './api.js?v=20261125-owner-pilot';
+import { getProfile, callApi } from './api.js?v=20261222-session';
 import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261125-team-monthly';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
@@ -158,12 +158,49 @@ async function searchRecords(event, { prefix, action, key, nameField, label, pro
   }
 }
 
+function showSessionRecovery() {
+  const sdk = window.liff;
+  const inside = sdk.isInClient();
+  const page = encodeURIComponent(launchedPage());
+  const entry = 'https://liff.line.me/' + CONFIG.liffId + '?page=' + page;
+  // Preserve only a known page, never tokens or OAuth callback parameters.
+  const redirect = new URL('./', location.href);
+  redirect.searchParams.set('page', launchedPage());
+  app.innerHTML = '<div class="fatal" style="padding:20px;gap:14px"><h1 style="font-size:24px">LINE 登入已失效</h1><p></p><button type="button" style="background:#123b68;color:white;padding:14px;border-radius:12px;font-size:18px"></button><a style="padding:12px">從 LINE 重新開啟</a></div>';
+  const message = app.querySelector('.fatal p');
+  const button = app.querySelector('.fatal button');
+  app.querySelector('.fatal a').href = entry;
+  message.textContent = inside
+    ? '請關閉這個畫面，再從捷旭官方帳號點選原來的功能。無需重新綁定。'
+    : '請重新登入 LINE，完成後會回到原來的功能。';
+  button.textContent = inside ? '關閉並回到 LINE' : '重新登入 LINE';
+  button.onclick = () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      if (inside) {
+        sdk.closeWindow();
+      } else {
+        if (sdk.isLoggedIn()) sdk.logout();
+        sdk.login({ redirectUri: redirect.href });
+      }
+    } catch {
+      message.textContent = '請點下方連結，或關閉此頁後從捷旭官方帳號重新開啟。';
+    }
+    setTimeout(() => { button.disabled = false; }, 3000);
+  };
+}
+
 async function start() {
   app.innerHTML = loadingView();
   try {
     profile = await getProfile();
     if (profile) render(launchedPage());
   } catch (error) {
+    if (error?.code === 'LINE_SESSION_EXPIRED') {
+      showSessionRecovery();
+      return;
+    }
     app.innerHTML = '<div class="fatal"><h1>無法啟動系統</h1><p></p><button type="button">重新整理</button></div>';
     app.querySelector('.fatal p').textContent = error.message;
     app.querySelector('.fatal button').addEventListener('click', () => location.reload());
