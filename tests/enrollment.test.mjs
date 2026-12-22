@@ -57,3 +57,29 @@ test('回寫結果不明時鎖定',async()=>{
  await assert.rejects(h(m,'approve',{...r,confirmed:true}));assert.equal(await h(a,'status'),'writing')
  await assert.rejects(apply(b))
 })
+
+test('錯碼和未驗證名單請求不呼叫 Make',async()=>{
+ const {h,dir}=await setup()
+ let calls=0
+ dir.byLine=async()=>{calls++;return null}
+ await assert.rejects(h(a,'verify',{code:'111111'}))
+ await assert.rejects(h(a,'list'))
+ await assert.rejects(h(a,'apply',{employee:1}))
+ assert.equal(calls,0)
+ await h(a,'verify',pin)
+ assert.equal(calls,1)
+})
+test('公司累計三十次錯誤時暫停驗證，期限後恢復',async()=>{
+ const {h,tick}=await setup()
+ for(let i=0;i<30;i++)await assert.rejects(h('U'+i.toString(16).padStart(32,'0'),'verify',{code:'000000'}),/申請碼錯誤/)
+ await assert.rejects(h(a,'verify',pin),/請稍後再試/)
+ tick(61000)
+ await h(a,'verify',pin)
+})
+test('查詢期間換碼，不核發舊碼權限',async()=>{
+ const {h,dir}=await setup()
+ const lookup=dir.byLine
+ dir.byLine=async id=>{if(id===a)await h(m,'rotate',{code:'654321'});return lookup(id)}
+ await assert.rejects(h(a,'verify',pin))
+ await assert.rejects(h(a,'list'))
+})
