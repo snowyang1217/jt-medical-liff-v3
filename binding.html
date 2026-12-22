@@ -40,7 +40,7 @@ async function api(action,data={}){
  return body.data
 }
 function pin(change=false){
- page(change?'設定公司申請碼':'請輸入公司申請碼',change?'請私下提供給新進員工。更換後舊碼將失效。':'向內勤索取六位數字，請勿輸入 LINE 密碼。')
+ page(change?'設定公司申請碼':'請輸入公司申請碼',change?'申請碼有效 30 分鐘。請私下交給新進員工，更換後舊碼立即失效。':'向內勤索取六位數字，請勿輸入 LINE 密碼。')
  const input=add('input','')
  input.type='password';input.inputMode='numeric';input.maxLength=6;input.autocomplete='off';input.setAttribute('aria-label','六位數申請碼')
  const error=add('p','')
@@ -48,7 +48,7 @@ function pin(change=false){
   const code=input.value
   if(!/^[0-9]{6}$/.test(code)){error.textContent='請填滿六位數字。';return}
   input.value=''
-  if(change){await api('ROTATE',{code});return done('申請碼已更換')}
+  if(change){await api('ROTATE',{code});return done('申請碼已更換，30 分鐘內有效')}
   await api('VERIFY',{code});await list()
  })
  input.onkeydown=e=>{if(e.key==='Enter')next.click()}
@@ -77,7 +77,7 @@ async function list(){
 }
 async function pending(){
  const receipt=await api('RECEIPT')
- page('申請已送出','請當面或用公司原有電話向內勤核對下方代碼。請勿公開分享。')
+ page('申請已送出','請在 24 小時內當面或用公司原有電話向內勤核對下方代碼。請勿公開分享。')
  add('strong','申請核對碼　'+receipt)
  button('查看審核結果',start)
  button('選錯了，撤回申請',()=>confirmAction('撤回這次申請？','WITHDRAW',{},'已撤回申請'),'alt')
