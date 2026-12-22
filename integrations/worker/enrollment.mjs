@@ -21,6 +21,27 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
   }
   return async function handle(actor,op,data={}) {
     check(typeof actor==='string' && /^U[0-9a-f]{32}$/.test(actor))
+    if(op==='verify'){
+      const hash=await digest(data.code)
+      const now=clock()
+      run('DELETE FROM attempts WHERE until_ms<=?',now)
+      const prev=run('SELECT * FROM attempts WHERE actor=?',actor)[0]
+      const n=prev && prev.until_ms>now ? prev.count : 0
+      if(n>=5)throw Error('請稍後再試')
+      const cfg=run('SELECT * FROM config')[0]
+      const failures=run('SELECT SUM(count) AS total FROM attempts WHERE count>0')[0].total
+      if(failures>=30)throw Error('請稍後再試')
+      const ok=cfg?.digest===hash
+      if(ok){
+        check((await directory.byLine(actor))===null)
+        check(run('SELECT version FROM config')[0]?.version===cfg.version)
+        check(!run('SELECT 1 FROM attempts WHERE actor=? AND count>=5 AND until_ms>?',actor,clock()).length)
+      }
+      run('INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)',actor,ok?0:n+1,now+(ok?300000:60000),ok?cfg.version:null)
+      if(!ok)throw Error('申請碼錯誤')
+      return '已驗證'
+    }
+    if(op==='list'||op==='apply')gate(actor)
     const staff=await directory.byLine(actor)
     const manager=staff && staff.active===true && staff.enabled===true && staff.company===company &&
       staff.lineId===actor && staff.canReview===true && ['內勤','老闆'].includes(staff.role)
@@ -58,19 +79,6 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
     }
     check(staff===null)
     run("DELETE FROM requests WHERE state='pending' AND expires<=?",clock())
-    if(op==='verify'){
-      const hash=await digest(data.code)
-      const now=clock()
-      run('DELETE FROM attempts WHERE until_ms<=?',now)
-      const prev=run('SELECT * FROM attempts WHERE actor=?',actor)[0]
-      const n=prev && prev.until_ms>now ? prev.count : 0
-      if(n>=5)throw Error('請稍後再試')
-      const cfg=run('SELECT * FROM config')[0]
-      const ok=cfg?.digest===hash
-      run('INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)',actor,ok?0:n+1,now+(ok?300000:60000),ok?cfg.version:null)
-      if(!ok)throw Error('申請碼錯誤')
-      return '已驗證'
-    }
     if(op==='withdraw'){
       check(run("DELETE FROM requests WHERE actor=? AND state='pending' RETURNING id",actor).length)
       return '已撤回'
@@ -92,3 +100,4 @@ export function enrollment(sql, company, directory, secret, clock = Date.now) {
     return '待審核'
   }
 }
+
