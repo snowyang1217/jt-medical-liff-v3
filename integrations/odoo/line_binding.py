@@ -1,17 +1,29 @@
 # Odoo Studio / hr.employee. Install separate actions with fixed OP and user IDs.
 # Never select the operation, reviewer or integration user from RPC context.
 OP = 'unconfigured'
-REVIEWERS = []
+# Set to the confirmed Odoo selection keys, never the display name of a user.
+OFFICE_KEY = ''
+OWNER_KEY = ''
 SERVICE = 0
 ctx = env.context
 external = OP in ('issue', 'preview', 'apply')
-if not SERVICE or SERVICE in REVIEWERS or not REVIEWERS:
-    raise UserError('請先設定獨立的整合帳號與審核人。')
+if not SERVICE or not OFFICE_KEY or not OWNER_KEY or OFFICE_KEY == OWNER_KEY:
+    raise UserError('請先設定獨立的整合帳號與內勤、老闆角色代碼。')
 if external:
     if env.uid != SERVICE:
         raise UserError('限整合服務使用。')
-elif env.uid not in REVIEWERS or OP not in ('manual', 'approve', 'cancel', 'disable', 'rebind'):
+elif env.uid == SERVICE or OP not in ('manual', 'approve', 'cancel', 'disable', 'rebind'):
     raise UserError('未授權的操作。')
+
+else:
+    if not env.user.active or not env.user.has_group('base.group_user') or env.company.id not in env.user.company_ids.ids:
+        raise UserError('限有後台權限的在職內勤與老闆。')
+    # Read the operator, never the employee being edited. No client-supplied role.
+    operator = env['hr.employee'].sudo().search([
+        ('user_id', '=', env.uid), ('company_id', '=', env.company.id), ('active', '=', True)
+    ], limit=2)
+    if len(operator) != 1 or operator.x_studio_selection_2 not in (OFFICE_KEY, OWNER_KEY):
+        raise UserError('限本公司內勤與老闆管理 LINE 綁定。')
 
 def valid(value, length):
     return isinstance(value, str) and len(value) == length and all(c in '0123456789abcdef' for c in value)
