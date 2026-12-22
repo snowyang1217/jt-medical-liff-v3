@@ -105,3 +105,31 @@ test('失效的待審紀錄只能退回',async()=>{
  await h(m,'reject',r)
  assert.equal(await h(a,'status'),'new')
 })
+test('公司碼到期也終止尚未送出的選人流程，保留已送出的申請',async()=>{
+ const {h,tick,apply}=await setup()
+ await apply(a)
+ tick(1799999)
+ await h(b,'verify',pin)
+ tick(1)
+ await assert.rejects(h(b,'list'))
+ await assert.rejects(h(b,'verify',pin))
+ assert.equal(await h(a,'status'),'pending')
+})
+test('空清單不查詢，多筆申請僅查詢一次且過期資料不可核准',async()=>{
+ const {h,apply,dir,e}=await setup()
+ let calls=0
+ const other={...e,id:2}
+ dir.list=async()=>{calls++;return [e,other]}
+ dir.employee=async id=>id===1?e:other
+ await h(m,'queue')
+ assert.equal(calls,0)
+ await apply(a)
+ await h(b,'verify',pin)
+ await h(b,'apply',{employee:2})
+ other.stamp='v2'
+ dir.employee=async()=>{throw Error('unexpected individual lookup')}
+ const rows=await h(m,'queue')
+ assert.equal(calls,1)
+ assert.equal(rows.length,2)
+ assert.equal(rows.filter(r=>r.stale).length,1)
+})
