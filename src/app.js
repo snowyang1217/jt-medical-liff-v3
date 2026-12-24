@@ -2,7 +2,7 @@ import { getProfile, callApi } from './api.js?v=20261222-session';
 import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261224-tender-details';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
-import { operationView, bindOperation } from './operations.js?v=20261224-machine-search-r2';
+import { operationView, bindOperation } from './operations.js?v=20261224-transfer-note';
 
 const app = document.querySelector('#app');
 let profile = null;
