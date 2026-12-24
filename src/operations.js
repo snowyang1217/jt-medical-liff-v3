@@ -354,7 +354,9 @@ function bindLookup(box, request, page) {
 function recordCard(page, row, readOnly) {
   const title = escapeHtml(row.label);
   const date = escapeHtml(row.date || '');
-  const note = row.note ? `<p>${escapeHtml(row.note)}</p>` : '';
+  const note = page === 'transfer'
+    ? `<p data-transfer-note style="font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere"><b>備註</b>　${escapeHtml(typeof row.note === 'string' && row.note.trim() ? row.note.trim() : '未填寫')}</p>`
+    : row.note ? `<p>${escapeHtml(row.note)}</p>` : '';
   if (page === 'forecast') return `<article class="record-card"><div><strong>${title}</strong>
     <p>預估月份　${escapeHtml(row.date?.slice(0, 7))}</p><p>預估數量　${quantityFormat.format(row.quantity)}</p>
     <p>狀態　${escapeHtml(row.status)}</p>${note}</div></article>`;
