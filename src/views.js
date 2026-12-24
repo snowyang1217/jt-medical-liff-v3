@@ -20,7 +20,7 @@ export function homeView(profile, availablePages) {
   const modules = [
     ['machine','產品／庫存查詢','依品名或料號查詢庫存','▣'],
     ['forecast','我的訂貨預估','填寫預估月份、產品與數量','▱'],
-    ['tender','標案查詢','搜尋標案名稱或編號','◫'],
+    ['tender','標案查詢','搜尋標案名稱、編號或案號','◫'],
     ['transfer','機台交接','填寫交接申請與查看紀錄','⇄'],
     ['report','業績統計','查看每月跟刀業績','▤'],
     ['performance','跟刀業績輸入','登錄產品、數量與業績','◈']
@@ -64,33 +64,51 @@ export function tenderView() {
   return html`
     <div class="page-head"><button class="back" data-page="home" aria-label="回首頁">‹</button><div><p>標案管理</p><h1>標案查詢</h1></div></div>
     <form id="tenderSearch" role="search">
-      <label class="field"><span>標案名稱或編號</span><input name="keyword" type="search" placeholder="輸入關鍵字" required /></label>
+      <label class="field"><span>標案名稱、編號或案號</span><input name="keyword" type="search" placeholder="輸入關鍵字" required /></label>
       <button class="primary" type="submit">查詢標案</button>
     </form>
     <p id="tenderStatus" class="empty" role="status"></p>
-    <section class="list" id="tenderResults" aria-label="標案查詢結果"></section>`;
+    <section class="list" id="tenderResults" aria-label="標案查詢結果"></section>
+    <section aria-labelledby="myTenderTitle" style="margin:24px 0 16px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h2 id="myTenderTitle" style="font-size:19px;margin:0">我負責的標案</h2>
+        <button type="button" id="tenderRefresh" style="background:#e3eff7;color:#123b68;border:0;border-radius:12px;padding:12px 16px">更新</button>
+      </div>
+      <p id="myTenderStatus" role="status" style="font-size:14px;color:#52616d"></p>
+      <div class="list" id="myTenderList"></div>
+    </section>`;
 }
 
 const tenderAmountFormat = new Intl.NumberFormat('zh-TW');
 
-export function tenderResults(records) {
-  return records.map(({
-    x_name: name,
-    x_studio_date_1: deadline,
-    x_studio_selection_1: status,
-    x_studio_twd: amount
-  }) => {
-    const deadlineText = typeof deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(deadline)
-      ? deadline.replaceAll('-', '/')
-      : '未填寫';
-    const statusText = typeof status === 'string' && status.trim() ? status : '未填寫';
-    const amountText = Number.isFinite(amount) ? `NT$ ${tenderAmountFormat.format(amount)}` : '未填寫';
+function tenderDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+}
 
-    return html`<article class="record-card">
-      <strong>${escapeHtml(name)}</strong>
-      <p>截止日期　${deadlineText}</p>
-      <p>標案狀態　${escapeHtml(statusText)}</p>
-      <p>預估金額　${amountText}</p>
+export function tenderResults(records) {
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Taipei'}).format(new Date());
+  const dateOf = r => tenderDate(r.x_studio_date_1);
+  const group = d => !d ? 2 : d < today ? 1 : 0;
+  const sorted = [...records].sort((a,b) => {
+    const x = dateOf(a), y = dateOf(b);
+    return group(x)-group(y) || (group(x)===1 ? y.localeCompare(x) : x.localeCompare(y)) || a.id-b.id;
+  });
+  return sorted.map(r => {
+    const d = dateOf(r);
+    const contract = tenderDate(r.x_studio_date_2);
+    const number = typeof r.x_studio_char_1 === 'string' ? r.x_studio_char_1.trim() : '';
+    const status = typeof r.x_studio_selection_1 === 'string' ? r.x_studio_selection_1.trim() : '';
+    const amount = Number.isFinite(r.x_studio_twd) ? 'NT$ '+tenderAmountFormat.format(r.x_studio_twd) : '未填寫';
+    const note = !d ? '' : d===today ? ' · 今天截止' : d<today ? ' · 已截止' : '';
+    return html`<article class="record-card" style="display:block;overflow-wrap:anywhere">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <strong style="font-size:16px">${escapeHtml(r.x_name)}</strong>
+        <span style="flex:none;max-width:40%;padding:4px 9px;background:#e3f4ee;color:#116452;border-radius:10px;font-size:14px">${escapeHtml(status||'未填狀態')}</span>
+      </div>
+      <p style="font-size:16px;font-weight:600;color:${note?'#a33c1a':'#123b68'}">截止日期　${d.replaceAll('-','/')||'未填寫'}${note}</p>
+      <p style="font-size:14px">案號　${escapeHtml(number||'未填寫')}</p>
+      <p style="font-size:14px">合約日期　${contract.replaceAll('-','/')||'未填寫'}</p>
+      <p style="font-size:14px">預估金額　${amount}</p>
     </article>`;
   }).join('');
 }
