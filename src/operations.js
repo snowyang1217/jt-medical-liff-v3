@@ -111,7 +111,7 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
       + lookup('productId', '產品') + input('quantity', '預估數量', 'number', 'min="0" step="any"'),
     transfer: `<label class="field"><span>交接機台<b>＊</b></span>
       <select name="machineId" required><option value="">請選擇目前保管的機台</option></select>
-    </label>` + lookup('receiverId', '接收員工')
+    </label>` + lookup('receiverId', '交接對象').replace('type="search"', 'type="search" placeholder="輸入員工、醫院或聯絡人名稱"')
       + input('plannedDate', '預計交接日期', 'date'),
     performance: input('serviceDate', '跟刀日期', 'date', `value="${today()}"`)
       + lookup('hospitalId', '客戶／醫院') + performanceDepartmentField()
@@ -153,6 +153,13 @@ export function entryValues(page, values) {
     throw new Error('請選擇正確的跟刀日期。');
   }
   const data = { note };
+  if (page === 'transfer' && String(values.receiverId).startsWith('contact:')) {
+    const contactId = Number(values.receiverId.slice(8));
+    if (!isId(contactId)) throw new Error('請重新選擇聯絡人。');
+    data.contactId = contactId;
+    values = { ...values };
+    delete values.receiverId;
+  }
   for (const [name, value] of Object.entries(values)) {
     if (name.endsWith('Id')) {
       const id = Number(value);
@@ -294,7 +301,10 @@ function bindLookup(box, request, page) {
   if (choices) {
     choices.className = 'receiver-choices';
     button.after(choices);
-    select.addEventListener('change', () => choices.replaceChildren());
+    select.addEventListener('change', () => {
+      choices.replaceChildren();
+      status.textContent = select.value.startsWith('contact:') ? '指定同事確認後，機台歸屬總倉並保留放置地點。' : '';
+    });
   }
   const clear = () => { choices?.replaceChildren(); select.length = 1; select.value = ''; };
   const find = () => {
@@ -306,7 +316,7 @@ function bindLookup(box, request, page) {
       return;
     }
     void withStatus(button, status, '查詢中…', async () => {
-      const result = await request('SEARCH_REFERENCES', { model: page, data: { field: box.dataset.lookup, keyword } });
+      const result = await request('SEARCH_REFERENCES', { model: page, data: { field: box.dataset.lookup, keyword, ...(choices ? { includeContacts: true } : {}) } });
       if (search.value.trim() !== keyword) return;
       const options = page === 'forecast' && Array.isArray(result.products)
         ? result.products.map((product) => ({
@@ -321,6 +331,13 @@ function bindLookup(box, request, page) {
       if (!Array.isArray(options) || options.some((item) => !isId(item?.id) || typeof item.label !== 'string')) {
         throw new Error('查詢結果格式不正確，請稍後再試。');
       }
+      if (choices) {
+        for (const opt of options) opt.label = '員工 ｜ ' + opt.label;
+        for (const contact of result.contacts || []) {
+          if (!isId(contact?.id) || typeof contact.name !== 'string') throw new Error('聯絡人資料不完整。');
+          options.push({ id: 'contact:' + contact.id, label: '聯絡人 ｜ ' + contact.name });
+        }
+      }
       for (const { id, label } of options) select.add(new Option(label, id));
       if (choices && options.length) {
         for (const option of options) {
@@ -331,7 +348,7 @@ function bindLookup(box, request, page) {
           pick.onclick = () => {
             select.value = String(option.id);
             choices.replaceChildren();
-            status.textContent = '已選擇 ' + option.label;
+            select.dispatchEvent(new Event('change'));
             select.focus();
           };
           choices.append(pick);
