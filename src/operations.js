@@ -95,7 +95,7 @@ function pendingTransfersView() {
 function custodyView() {
   return `<section aria-labelledby="custody-heading" data-custody>
     <h2 id="custody-heading">我保管的機台 <small data-total></small></h2>
-    <label class="field"><span>搜尋機台</span><input type="search" data-filter placeholder="輸入機台名稱或編號" /></label>
+    <label class="field"><span>搜尋機台</span><input type="search" aria-label="搜尋機台" data-filter placeholder="輸入機台名稱或編號" /></label>
     <p data-filter-note role="status"></p>
     <button class="secondary" type="button" data-custody-refresh>更新保管機台</button>
     <p class="empty" role="status"></p>
