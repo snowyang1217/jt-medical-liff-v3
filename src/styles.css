@@ -293,3 +293,15 @@
 .owner-download { margin-top: 1rem; width: 100%; }
 [data-owner-images] section { display: grid; gap: .45rem; margin-top: .65rem; }
 [data-owner-images] img { display: block; max-width: 100%; }
+
+[data-operation="transfer"] [hidden], [data-operation="transfer"]:has([data-entry][hidden]) [data-pick]{display:none!important}
+.machine-nav{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:4px;padding:4px;border-radius:15px;background:#e2ecf3;margin:16px 0}
+.machine-nav button{min-height:46px;font-weight:700;font-size:14px;padding:5px 2px;border-radius:11px;color:#345570;background:transparent}
+.machine-nav button[aria-pressed=true]{color:white;background:#125780}
+[data-custody] h2 small{font-size:14px;color:#087569}
+[data-custody-results] .record-card{align-items:center;overflow-wrap:anywhere}
+[data-pick]{flex:none;min-height:44px}
+[data-operation="transfer"] [data-entry]{scroll-margin-top:12px}
+[data-filter-note]:empty{display:none}
+.receiver-choices:not(:empty){display:grid;gap:6px;margin:10px 0;max-height:220px;overflow:auto}
+.receiver-choices button{min-height:44px;text-align:left;overflow-wrap:anywhere}
