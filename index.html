@@ -7,7 +7,7 @@
     <title>捷旭AI智慧助理</title>
     <link rel="preconnect" href="https://static.line-scdn.net" />
     <script defer src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-    <link rel="stylesheet" href="src/styles.css?v=20261203-sales-week-navigation" />
+    <link rel="stylesheet" href="src/styles.css?v=20261224-custody" />
   </head>
   <body>
     <div id="app" aria-live="polite"></div>
@@ -19,7 +19,7 @@
         onsite ||= state.origin === location.origin && state.searchParams.get('page') === 'onsite';
       } catch {}
       if (onsite) import('./src/onsite.js?v=1');
-      else import('./src/app.js?v=20261224-tender-details');
+      else import('./src/app.js?v=20261224-custody');
     </script>
   </body>
 </html>
