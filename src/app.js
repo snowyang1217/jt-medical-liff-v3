@@ -1,5 +1,5 @@
 import { getProfile, callApi } from './api.js?v=20261222-session';
-import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261224-tenders';
+import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261224-tender-details';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
 import { operationView, bindOperation } from './operations.js?v=20261203-sales-week-navigation';
@@ -115,15 +115,6 @@ function bindEvents() {
     refresh.onclick = () => loadMyTenders(refresh);
     loadMyTenders(refresh);
   }
-  app.querySelector('#tenderSearch')?.addEventListener('submit', (event) => searchRecords(event, {
-    prefix: 'tender',
-    action: 'SEARCH_TENDER',
-    key: 'tenders',
-    nameField: 'x_name',
-    label: '標案',
-    prompt: '請輸入標案名稱、編號或案號。',
-    renderResults: tenderResults
-  }));
   bindOperation(app.querySelector('[data-operation]'), profile);
 }
 
@@ -145,7 +136,7 @@ async function loadMyTenders(button) {
     }
     list.innerHTML = tenderResults(result.tenders);
     status.textContent = result.tenders.length
-      ? '共 ' + result.tenders.length + ' 筆 · 即將截止優先，已截止及未填日期列於後方'
+      ? '共 ' + result.tenders.length + ' 筆 · 點選標案查看詳情'
       : '目前沒有指派給你的標案。';
   } catch (e) {
     status.textContent = e.message;
