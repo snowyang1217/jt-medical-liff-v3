@@ -85,7 +85,8 @@ function recordsView(page) {
 
 function pendingTransfersView() {
   return `<section class="pending-transfers" aria-labelledby="pending-transfer-heading" data-pending-transfers>
-    <h2 id="pending-transfer-heading" tabindex="-1">待接收交接</h2>
+    <h2 id="pending-transfer-heading" tabindex="-1">待我確認</h2>
+    <button type="button" class="secondary" data-check>更新待確認清單</button>
     <p role="status" data-pending-status></p>
     <div class="list" data-pending-results></div>
   </section>`;
@@ -93,7 +94,9 @@ function pendingTransfersView() {
 
 function custodyView() {
   return `<section aria-labelledby="custody-heading" data-custody>
-    <h2 id="custody-heading">我目前保管的機台</h2>
+    <h2 id="custody-heading">我保管的機台 <small data-total></small></h2>
+    <label class="field"><span>搜尋已載入的保管機台</span><input type="search" data-filter placeholder="輸入機台名稱或編號" /></label>
+    <p data-filter-note role="status"></p>
     <button class="secondary" type="button" data-custody-refresh>更新保管機台</button>
     <p class="empty" role="status"></p>
     <div class="list" data-custody-results></div>
@@ -108,7 +111,7 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
       + lookup('productId', '產品') + input('quantity', '預估數量', 'number', 'min="0" step="any"'),
     transfer: `<label class="field"><span>交接機台<b>＊</b></span>
       <select name="machineId" required><option value="">請選擇目前保管的機台</option></select>
-    </label>` + lookup('receiverId', '接收人')
+    </label>` + lookup('receiverId', '接收員工')
       + input('plannedDate', '預計交接日期', 'date'),
     performance: input('serviceDate', '跟刀日期', 'date', `value="${today()}"`)
       + lookup('hospitalId', '客戶／醫院') + performanceDepartmentField()
@@ -120,7 +123,14 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
   return `<section data-operation="${page}"${readOnly ? ' data-read-only' : ''}>
     <div class="page-head"><button class="back" data-page="home" aria-label="回首頁">‹</button><div><h1>${titles[page]}</h1></div></div>
     ${page === 'transfer' ? '<a class="notice pending-transfer-link" href="#pending-transfer-heading" data-pending-link hidden></a>'
-      + custodyView() + pendingTransfersView() + recordsView(page) : ''}
+      + `<nav aria-label="機台交接功能" class="machine-nav">
+        <button type="button" data-pane="mine" aria-pressed="true">我保管的機台</button>
+        <button type="button" data-pane="pending" aria-pressed="false">待我確認</button>
+        <button type="button" data-pane="history" aria-pressed="false">交接紀錄</button>
+      </nav>
+      <div data-panel="mine">${custodyView()}</div>
+      <div data-panel="pending" hidden>${pendingTransfersView()}</div>
+      <div data-panel="history" hidden>${recordsView(page)}</div>` : ''}
     ${page === 'report' || readOnly ? '' : `<form data-entry${page === 'transfer' ? ' hidden' : ''}>
       ${page === 'transfer' ? '<h2>新增交接申請</h2>' : ''}
       <p>${page === 'transfer' ? '交接人　<span data-transfer-sender></span>' : `填報人　${escapeHtml(profile.name)}`}</p>
@@ -198,6 +208,27 @@ function bindCustody(root, request) {
   const next = section.querySelector('[data-custody-next]');
   const select = root.querySelector('select[name="machineId"]');
   const ownedIds = new Set();
+  const filter = section.querySelector('[data-filter]');
+  const entry = root.querySelector('[data-entry]');
+  const updateFilter = () => {
+    const q = filter.value.trim().toLowerCase();
+    let visible = 0;
+    for (const item of list.children) {
+      item.hidden = !item.querySelector('strong').textContent.toLowerCase().includes(q);
+      if (!item.hidden) visible++;
+    }
+    section.querySelector('[data-total]').textContent = ownedIds.size ? ownedIds.size + (cursor ? '+' : '') + ' 台' : '';
+    section.querySelector('[data-filter-note]').textContent = q && !visible && ownedIds.size
+      ? (cursor ? '尚未找到，請載入更多機台。' : '找不到符合的保管機台。') : '';
+  };
+  filter.addEventListener('input', updateFilter);
+  list.addEventListener('click', event => {
+    const pick = event.target.closest('[data-pick]');
+    if (!pick || !entry || entry.hidden || !ownedIds.has(Number(pick.dataset.pick))) return;
+    select.value = pick.dataset.pick;
+    entry.scrollIntoView({block:'start'});
+    entry.querySelector('input[type="search"]').focus({preventScroll:true});
+  });
   let cursor = null;
   let requestVersion = 0;
 
@@ -209,6 +240,7 @@ function bindCustody(root, request) {
     if (!more) {
       list.replaceChildren();
       ownedIds.clear();
+      updateFilter();
       if (select) select.length = 1;
       next.hidden = true;
       cursor = null;
@@ -234,10 +266,11 @@ function bindCustody(root, request) {
         select?.add(new Option(label, id));
       }
       if (select && ownedIds.has(Number(previousSelection))) select.value = previousSelection;
-      list.insertAdjacentHTML('beforeend', machines.map(({ label }) =>
-        `<article class="record-card"><strong>${escapeHtml(label)}</strong></article>`).join(''));
+      list.insertAdjacentHTML('beforeend', machines.map(({ id, label }) =>
+        `<article class="record-card"><strong>${escapeHtml(label)}</strong>${select ? `<button type="button" class="secondary" data-pick="${id}">交接</button>` : ''}</article>`).join(''));
       cursor = rows.length > 50 ? machines.at(-1).id : null;
       next.hidden = cursor === null;
+      updateFilter();
       status.textContent = ownedIds.size ? '' : '你目前沒有保管機台。';
     } catch (error) {
       if (version === requestVersion) status.textContent = error.message;
@@ -257,7 +290,13 @@ function bindLookup(box, request, page) {
   const button = box.querySelector('[data-search]');
   const select = box.querySelector('select');
   const status = box.querySelector('[role="status"]');
-  const clear = () => { select.length = 1; select.value = ''; };
+  const choices = page === 'transfer' ? document.createElement('div') : null;
+  if (choices) {
+    choices.className = 'receiver-choices';
+    button.after(choices);
+    select.addEventListener('change', () => choices.replaceChildren());
+  }
+  const clear = () => { choices?.replaceChildren(); select.length = 1; select.value = ''; };
   const find = () => {
     if (button.disabled) return;
     clear();
@@ -283,6 +322,21 @@ function bindLookup(box, request, page) {
         throw new Error('查詢結果格式不正確，請稍後再試。');
       }
       for (const { id, label } of options) select.add(new Option(label, id));
+      if (choices && options.length) {
+        for (const option of options) {
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.className = 'secondary';
+          pick.textContent = option.label;
+          pick.onclick = () => {
+            select.value = String(option.id);
+            choices.replaceChildren();
+            status.textContent = '已選擇 ' + option.label;
+            select.focus();
+          };
+          choices.append(pick);
+        }
+      }
       status.textContent = options.length ? '請從查詢結果選擇。' : '查無符合資料。';
     });
   };
@@ -649,7 +703,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
   const scanPending = async (firstPage, scan) => {
     const { employeeId } = firstPage;
     if (!isId(employeeId)) {
-      pendingStatus.textContent = '目前無法辨識待接收交接，請查看下方紀錄。';
+      pendingStatus.textContent = '目前無法辨識待接收交接，請查看交接紀錄。';
       return;
     }
 
@@ -912,6 +966,18 @@ export function bindOperation(root, profile, api = callApi) {
   const page = root.dataset.operation;
   const auth = { idToken: profile.idToken, lineUserId: profile.lineUserId };
   const request = (action, payload) => api(action, { auth, ...payload });
+  if (page === 'transfer') {
+    const panes = root.querySelectorAll('[data-pane]');
+    const show = key => {
+      panes.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pane === key)));
+      root.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== key; });
+    };
+    const entry = root.querySelector('[data-entry]');
+    if (entry) root.querySelector('[data-panel="mine"]').append(entry);
+    panes.forEach(b => b.onclick = () => show(b.dataset.pane));
+    root.querySelector('[data-pending-link]').onclick = () => show('pending');
+    root.querySelector('[data-check]').onclick = () => root.querySelector('[data-records]').requestSubmit();
+  }
   const custody = page === 'transfer' ? bindCustody(root, request) : null;
   const reloadRecords = bindRecords(root, request, page, custody?.refresh, profile.name);
   const form = root.querySelector('[data-entry]');
