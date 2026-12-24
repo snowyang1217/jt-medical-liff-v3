@@ -20,7 +20,7 @@ export function homeView(profile, availablePages) {
   const modules = [
     ['machine','產品／庫存查詢','依品名或料號查詢庫存','▣'],
     ['forecast','我的訂貨預估','填寫預估月份、產品與數量','▱'],
-    ['tender','標案查詢','搜尋標案名稱、編號或案號','◫'],
+    ['tender','我的標案','查看負責的標案與截止日期','◫'],
     ['transfer','機台交接','填寫交接申請與查看紀錄','⇄'],
     ['report','業績統計','查看每月跟刀業績','▤'],
     ['performance','跟刀業績輸入','登錄產品、數量與業績','◈']
@@ -62,18 +62,10 @@ export function inventoryResults(records) {
 
 export function tenderView() {
   return html`
-    <div class="page-head"><button class="back" data-page="home" aria-label="回首頁">‹</button><div><p>標案管理</p><h1>標案查詢</h1></div></div>
-    <form id="tenderSearch" role="search">
-      <label class="field"><span>標案名稱、編號或案號</span><input name="keyword" type="search" placeholder="輸入關鍵字" required /></label>
-      <button class="primary" type="submit">查詢標案</button>
-    </form>
-    <p id="tenderStatus" class="empty" role="status"></p>
-    <section class="list" id="tenderResults" aria-label="標案查詢結果"></section>
-    <section aria-labelledby="myTenderTitle" style="margin:24px 0 16px">
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <h2 id="myTenderTitle" style="font-size:19px;margin:0">我負責的標案</h2>
+    <div class="page-head"><button class="back" data-page="home" aria-label="回首頁">‹</button><div style="flex:1"><h1 id="myTenderTitle">我的標案</h1></div>
         <button type="button" id="tenderRefresh" style="background:#e3eff7;color:#123b68;border:0;border-radius:12px;padding:12px 16px">更新</button>
       </div>
+    <section aria-labelledby="myTenderTitle">
       <p id="myTenderStatus" role="status" style="font-size:14px;color:#52616d"></p>
       <div class="list" id="myTenderList"></div>
     </section>`;
@@ -100,16 +92,17 @@ export function tenderResults(records) {
     const status = typeof r.x_studio_selection_1 === 'string' ? r.x_studio_selection_1.trim() : '';
     const amount = Number.isFinite(r.x_studio_twd) ? 'NT$ '+tenderAmountFormat.format(r.x_studio_twd) : '未填寫';
     const note = !d ? '' : d===today ? ' · 今天截止' : d<today ? ' · 已截止' : '';
-    return html`<article class="record-card" style="display:block;overflow-wrap:anywhere">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-        <strong style="font-size:16px">${escapeHtml(r.x_name)}</strong>
-        <span style="flex:none;max-width:40%;padding:4px 9px;background:#e3f4ee;color:#116452;border-radius:10px;font-size:14px">${escapeHtml(status||'未填狀態')}</span>
-      </div>
-      <p style="font-size:16px;font-weight:600;color:${note?'#a33c1a':'#123b68'}">截止日期　${d.replaceAll('-','/')||'未填寫'}${note}</p>
+    return html`<details class="record-card" style="display:block;overflow-wrap:anywhere;padding:0">
+      <summary style="cursor:pointer;padding:16px;color:#123b68">
+        <strong style="font-size:17px;line-height:1.5">${escapeHtml(r.x_name.trim()||'未填說明')}</strong>
+        <span style="display:block;margin-top:6px;font-size:15px;color:${note?'#a33c1a':'#345570'}">截止日期　${d.replaceAll('-','/')||'未填寫'}${note}</span>
+      </summary>
+      <div style="margin:0 16px;padding:8px 0 12px;border-top:1px solid #dce6ee">
+      <p style="font-size:14px">標案狀態　${escapeHtml(status||'未填狀態')}</p>
       <p style="font-size:14px">案號　${escapeHtml(number||'未填寫')}</p>
       <p style="font-size:14px">合約日期　${contract.replaceAll('-','/')||'未填寫'}</p>
       <p style="font-size:14px">預估金額　${amount}</p>
-    </article>`;
+    </div></details>`;
   }).join('');
 }
 
