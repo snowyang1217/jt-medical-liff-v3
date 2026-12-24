@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>捷旭｜機台調度試用</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:560px;background:#f1f6fa;color:#143551;font:16px/1.5 system-ui;padding:18px}
+header,nav{display:flex;align-items:center;gap:8px;justify-content:space-between}h1{font-size:24px}h2{font-size:18px;margin:0 0 10px}p{margin:6px 0 12px}small{color:#476479}
+article,form{background:white;padding:18px;margin:12px 0;border-radius:18px;box-shadow:0 4px 16px #16345109}
+button,input,select{font:inherit;border:1px solid #cadbe5;border-radius:12px;padding:11px;color:inherit;background:white;min-height:46px}
+input{width:100%;margin:6px 0 12px}button{cursor:pointer;font-weight:600}article button,form button{width:100%;margin-top:8px}
+nav{display:grid;grid-template-columns:1fr 1fr;margin-bottom:16px}button.on{background:#125780;color:white;border-color:transparent}
+#msg{color:#086858}aside{background:#fff1d7;padding:10px;border-radius:12px;font-size:14px}b{color:#087569}
+</style>
+<aside>模擬操作 · 不傳送 LINE、不寫入 Odoo。重新整理可重設。</aside>
+<header><h1>機台調度</h1><label>模擬身分 <select id="actor"></select></label></header>
+<nav id="tabs"></nav><p id="msg" role="status"></p><main id="panel"></main>
+<script>
+const people={a:'Hans',b:'Bonnie',h:'Hank',r:'Rachel'}
+const reviewers=['h','r']
+const contacts={...people,hospital:'台大醫院',clinic:'新竹馬偕醫院',vendor:'示範醫材公司'}
+const fleet=[
+ {id:'JT-001',name:'PRP 離心機',owner:'a'},
+ {id:'JT-002',name:'PRP 離心機',owner:'b'},
+ {id:'JT-003',name:'超音波設備',owner:null}
+]
+const historyRows=[]
+function submitJob(actor,m,target,dates={}){
+ if(!Object.hasOwn(people,actor)||!fleet.includes(m)||m.pending) throw Error('機台已有申請或無法使用')
+ const handoff=m.owner===actor
+ if(handoff && (!Object.hasOwn(contacts,target)||target===actor)) throw Error('請選其他接收人')
+ if(!handoff && target!==actor) throw Error('只能為本人借調')
+ const outside=!Object.hasOwn(people,target)
+ const recipients=handoff?(outside?reviewers:[target]):(m.owner?[m.owner]:reviewers)
+ const approvers=recipients.filter(x=>x!==actor)
+ if(!approvers.length) throw Error('目前沒有可確認的同事')
+ const job={actor,target,approvers,from:m.owner,site:m.site,m,dates,kind:handoff?'交接':m.owner?'借調':'調度',status:'待確認'}
+ m.pending=job
+ historyRows.unshift(job)
+ return job
+}
+function decide(actor,j,accept){
+ const m=j.m
+ if(m.pending!==j||m.owner!==j.from||m.site!==j.site||!j.approvers.includes(actor)||j.status!=='待確認') throw Error('已處理或無權確認')
+ if(accept){
+  const internal=Object.hasOwn(people,j.target)
+  m.owner=internal?j.target:null
+  m.site=internal?null:j.target
+ }
+ j.status=accept?'已確認':'已退回'
+ j.by=actor
+ m.pending=null
+}
+function search(rows,q){return rows.filter(x=>x.toLowerCase().includes(q.trim().toLowerCase()))}
+// UI
+const el=id=>document.getElementById(id)
+const panel=el('panel'),who=()=>el('actor').value
+for(const [key,name] of Object.entries(people))el('actor').add(new Option(name,key))
+let tab=0
+function add(parent,tag,label,cls=''){
+ const n=document.createElement(tag)
+ n.textContent=label;n.className=cls;parent.append(n);return n
+}
+function btn(parent,label,fn,primary=true){
+ const b=add(parent,'button',label,primary?'on':'')
+ b.type='button'
+ b.onclick=()=>{try{fn()}catch(e){el('msg').textContent=e.message}}
+}
+function card(parent,m){
+ const box=add(parent,'article','')
+ add(box,'h2',m.name+' · '+m.id)
+ add(box,'p','保管人　'+(people[m.owner]||'總倉'))
+ if(m.site)add(box,'p','實際放置　'+contacts[m.site])
+ return box
+}
+function apply(m,target){
+ panel.replaceChildren()
+ const box=card(panel,m),mine=m.owner===who()
+ add(box,'b',mine?'交接給 '+contacts[target]:'申請人　'+people[who()])
+ add(box,'p',mine&&people[target]?'由接收員工確認':!mine&&m.owner?'由目前保管人確認':'由指定同事擇一確認'+(mine?'，歸屬總倉並保留放置地點':''))
+ const f=add(panel,'form','')
+ function field(key,label,type){
+  const l=add(f,'label',label),i=add(l,'input','')
+  i.type=type;i.name=key;i.required=type==='date';return i
+ }
+ const start=field('start',mine?'交接日期':'預計使用日期','date')
+ if(!mine){const end=field('end','預計歸還日期','date');start.onchange=()=>end.min=start.value}
+ field('note',mine?'備註':'用途','text')
+ add(f,'button','確認送出','on')
+ btn(f,'取消',()=>show(tab),false)
+ f.onsubmit=e=>{
+  e.preventDefault()
+  try{
+   const j=submitJob(who(),m,target,Object.fromEntries(new FormData(f)))
+   show(3,'模擬通知已列入 '+j.approvers.map(k=>people[k]).join('、')+' 的待確認清單')
+  }catch(err){el('msg').textContent=err.message}
+ }
+}
+function lookup(label,render){
+ panel.replaceChildren()
+ const input=add(panel,'input','')
+ input.placeholder=label;input.setAttribute('aria-label',label)
+ const list=add(panel,'div','')
+ input.oninput=()=>{list.replaceChildren();render(list,input.value);if(!list.childElementCount)add(list,'p','找不到符合的資料')}
+ input.oninput()
+}
+function show(index,message=''){
+ tab=index;panel.replaceChildren();el('tabs').replaceChildren();el('msg').textContent=message
+ const me=who(),pending=j=>j.status==='待確認'&&j.approvers.includes(me)
+ ;['全公司機台','我保管的機台','待確認 '+historyRows.filter(pending).length,'交接紀錄'].forEach((t,i)=>btn(el('tabs'),t,()=>show(i),i===tab))
+ if(tab<2)return lookup('搜尋機台名稱、型號或編號',(list,q)=>{
+  for(const m of fleet){
+   const mine=m.owner===me
+   if((tab===1&&!mine)||!search([m.name,m.id],q).length)continue
+   const box=card(list,m)
+   if(m.pending)add(box,'b','已有申請待確認')
+   else if(!mine)btn(box,m.owner?'申請借調':'申請調度',()=>apply(m,me))
+   else btn(box,'選擇交接對象',()=>lookup('輸入員工、醫院或聯絡人名稱',(dest,key)=>{
+    for(const [id,name] of Object.entries(contacts)){
+     if(id!==me&&search([name],key).length)btn(dest,name+' ｜ '+(people[id]?'員工':name.includes('醫院')?'醫院':'聯絡人'),()=>apply(m,id),false)
+    }
+   }))
+  }
+ })
+ for(const j of historyRows){
+  if(tab===2?!pending(j):![j.actor,...j.approvers].includes(me))continue
+  const box=add(panel,'article','')
+  add(box,'h2',j.kind+' · '+j.m.name+' '+j.m.id)
+  add(box,'p','申請人 '+people[j.actor]+' ｜ '+(people[j.from]||'總倉')+' → '+contacts[j.target])
+  if(j.site)add(box,'p','申請時放置於 '+contacts[j.site])
+  if(!people[j.target])add(box,'p','確認後歸屬總倉，放置於 '+contacts[j.target])
+  add(box,'p',[j.dates.start,j.dates.end,j.dates.note].filter(Boolean).join(' · '))
+  add(box,'b',j.status+(j.by?' · '+people[j.by]:''))
+  if(pending(j))for(const accept of [true,false])btn(box,accept?'確認'+j.kind:'退回',()=>{decide(me,j,accept);show(tab,j.status)},accept)
+ }
+ if(!panel.childElementCount)add(panel,'p',tab===2?'目前沒有待確認的申請':'目前沒有交接紀錄')
+}
+el('actor').onchange=()=>show(2)
+show(0)
+</script></html>
