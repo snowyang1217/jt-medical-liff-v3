@@ -1,5 +1,5 @@
 import { getProfile, callApi } from './api.js?v=20261222-session';
-import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261125-team-monthly';
+import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261224-tenders';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
 import { operationView, bindOperation } from './operations.js?v=20261203-sales-week-navigation';
@@ -110,16 +110,46 @@ function bindEvents() {
     prompt: '請輸入有效的品名或料號。',
     renderResults: inventoryResults
   }));
+  const refresh = app.querySelector('#tenderRefresh');
+  if (refresh) {
+    refresh.onclick = () => loadMyTenders(refresh);
+    loadMyTenders(refresh);
+  }
   app.querySelector('#tenderSearch')?.addEventListener('submit', (event) => searchRecords(event, {
     prefix: 'tender',
     action: 'SEARCH_TENDER',
     key: 'tenders',
     nameField: 'x_name',
     label: '標案',
-    prompt: '請輸入標案名稱或編號。',
+    prompt: '請輸入標案名稱、編號或案號。',
     renderResults: tenderResults
   }));
   bindOperation(app.querySelector('[data-operation]'), profile);
+}
+
+async function loadMyTenders(button) {
+  if (button.disabled) return;
+  const list = app.querySelector('#myTenderList');
+  const status = app.querySelector('#myTenderStatus');
+  button.disabled = true;
+  list.replaceChildren();
+  status.textContent = '正在讀取我的標案…';
+  try {
+    const result = await callApi('SEARCH_TENDER', {
+      auth: { idToken: profile.idToken, lineUserId: profile.lineUserId },
+      data: { scope: 'mine', keyword: 'JT_MY_TENDERS_V1' }
+    });
+    if (result.scope !== 'mine' || !Array.isArray(result.tenders) ||
+        result.tenders.some(r => typeof r?.x_name !== 'string')) {
+      throw new Error('無法確認個人標案清單，請稍後按更新。');
+    }
+    list.innerHTML = tenderResults(result.tenders);
+    status.textContent = result.tenders.length
+      ? '共 ' + result.tenders.length + ' 筆 · 即將截止優先，已截止及未填日期列於後方'
+      : '目前沒有指派給你的標案。';
+  } catch (e) {
+    status.textContent = e.message;
+  } finally { button.disabled = false; }
 }
 
 async function searchRecords(event, { prefix, action, key, nameField, label, prompt, renderResults }) {
@@ -211,4 +241,3 @@ window.addEventListener('hashchange', () => {
   if (profile && page !== currentPage) render(page);
 });
 start();
-
