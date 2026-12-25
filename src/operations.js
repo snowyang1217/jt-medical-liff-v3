@@ -97,6 +97,7 @@ function custodyView() {
   return `<section aria-labelledby="custody-heading" data-custody>
     <h2 id="custody-heading">我保管的機台 <small data-total></small></h2>
     <label class="field"><span>搜尋機台</span><input type="search" aria-label="搜尋機台" data-filter placeholder="輸入機台名稱或編號" /></label>
+    <button type="button" class="secondary" data-find>搜尋</button>
     <p data-filter-note role="status"></p>
     <button class="secondary" type="button" data-custody-refresh>更新保管機台</button>
     <p class="empty" role="status"></p>
@@ -211,7 +212,9 @@ async function withStatus(button, status, message, run) {
 function bindCustody(root, request) {
   const section = root.querySelector('[data-custody]');
   const list = section.querySelector('[data-custody-results]');
-  const status = section.querySelector('[role="status"]');
+  const status = section.querySelector('.empty');
+  const find = section.querySelector('[data-find]');
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s\-‐‑–—]+/gu, '');
   const refresh = section.querySelector('[data-custody-refresh]');
   const next = section.querySelector('[data-custody-next]');
   const select = root.querySelector('select[name="machineId"]');
@@ -219,15 +222,15 @@ function bindCustody(root, request) {
   const filter = section.querySelector('[data-filter]');
   const entry = root.querySelector('[data-entry]');
   const updateFilter = () => {
-    const q = filter.value.trim().toLowerCase();
+    const q = normalize(filter.value);
     let visible = 0;
     for (const item of list.children) {
-      item.hidden = !item.querySelector('strong').textContent.toLowerCase().includes(q);
+      item.hidden = !normalize(item.querySelector('strong').textContent).includes(q);
       if (!item.hidden) visible++;
     }
     section.querySelector('[data-total]').textContent = ownedIds.size ? ownedIds.size + (cursor ? '+' : '') + ' 台' : '';
-    section.querySelector('[data-filter-note]').textContent = q && !visible && ownedIds.size
-      ? (cursor ? '尚未找到，請載入更多機台。' : '找不到符合的保管機台。') : '';
+    section.querySelector('[data-filter-note]').textContent = q && ownedIds.size
+      ? (visible ? `找到 ${visible} 台${cursor ? '，按搜尋可查詢其餘機台' : ''}` : cursor ? '按搜尋可查詢其餘機台。' : '在我保管的機台中找不到符合的項目。') : '';
   };
   filter.addEventListener('input', updateFilter);
   list.addEventListener('click', event => {
@@ -253,7 +256,7 @@ function bindCustody(root, request) {
       next.hidden = true;
       cursor = null;
     }
-    refresh.disabled = next.disabled = true;
+    find.disabled = refresh.disabled = next.disabled = true;
     status.textContent = '查詢中…';
     try {
       const result = await request('SEARCH_REFERENCES', {
@@ -283,10 +286,26 @@ function bindCustody(root, request) {
     } catch (error) {
       if (version === requestVersion) status.textContent = error.message;
     } finally {
-      if (version === requestVersion) refresh.disabled = next.disabled = false;
+      if (version === requestVersion) find.disabled = refresh.disabled = next.disabled = false;
     }
   };
 
+  find.onclick = async () => {
+    const query = filter.value;
+    if (!ownedIds.size) await load();
+    while (cursor && query === filter.value && normalize(query)) {
+      const before = cursor;
+      await load(true);
+      if (before === cursor) return;
+    }
+    updateFilter();
+  };
+  filter.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      find.click();
+    }
+  });
   refresh.addEventListener('click', () => void load());
   next.addEventListener('click', () => void load(true));
   void load();
