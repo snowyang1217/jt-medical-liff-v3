@@ -1,3 +1,17 @@
+// Suggestions from historical records. Never use these labels as inventory IDs.
+const modelSuggestions = {
+  'prp': ['PRP'],
+  'fora-b': ['Fora-B'],
+  'bipolar': ['Bipolar'],
+  '超音波刀': ['SG35','SS9','SG13','SG22','SG45','SS17'],
+  '超音波刀(槍型)': ['SG35','SG13','SG22','SG45'],
+  '超音波刀(剪刀型)': ['SS9'],
+  'rf cannula': ['CC101020','C101022S','CC101022','C101020S','C151020B','CC10520','C101020B','CC5421','C151020S','CC151020','CC201020','CC101018','C151520B','CC151520'],
+  'rf tcd': ['TCD-10','TCD-15','TCD-5'],
+  'peld': ['DTF-40','PELD','DTF31'],
+  'peld-q18': ['DTF-Q18']
+};
+
 export function bindHospitalPricing(form, load, search) {
   const field = name => form.elements.namedItem(name);
   const hospital = field('hospitalId'), qty = field('quantity');
@@ -8,12 +22,36 @@ export function bindHospitalPricing(form, load, search) {
     <div data-items></div><button type="button" hidden class="secondary" data-retry>重新載入報價</button>
     <details hidden><summary>顯示其他產品</summary><input type="search" aria-label="搜尋其他產品" placeholder="輸入產品關鍵字" maxlength="80">
     <button class="secondary" type="button" data-find>查詢</button><div data-more></div></details>
-    <p aria-live="polite" data-selection></p>`;
+    <p aria-live="polite" data-selection></p>
+    <div data-model-area hidden>
+      <label class="field"><span>型號</span><select data-model></select></label>
+      <label class="field" data-custom hidden><span>輸入其他型號</span>
+        <input type="text" data-model-input maxlength="80" placeholder="請依產品標示輸入"></label>
+    </div>`;
   const msg = at('[data-msg]'), items = at('[data-items]'), more = at('[data-more]');
   const details = at('details'), keyword = at('input'), chosen = at('[data-selection]');
   let epoch = 0, seq = 0, current = '', selected, quotes = [];
   price.readOnly = amount.readOnly = true;
   amount.required = false;
+  const models = at('[data-model]'), custom = at('[data-model-input]');
+  function toggleCustom() {
+    const manual = models.value === '__manual';
+    at('[data-custom]').hidden = !manual;
+    at('[data-custom]').style.display = manual ? '' : 'none';
+    custom.disabled = !manual;
+    custom.value = '';
+  }
+  models.onchange = toggleCustom;
+  function modelOptions(row) {
+    at('[data-model-area]').hidden = !row;
+    const options = row ? modelSuggestions[row.label.trim().toLowerCase()] : null;
+    const list = Array.isArray(options) ? options : [];
+    models.replaceChildren(new Option('請選擇型號', ''));
+    for (const name of list) models.add(new Option(name, name));
+    models.add(new Option('其他型號，自行輸入', '__manual'));
+    models.value = list.length === 1 ? list[0] : list.length ? '' : '__manual';
+    toggleCustom();
+  }
   function calculate() {
     const cents = selected?.cents;
     price.value = cents ? String(cents / 100) : '';
@@ -21,6 +59,7 @@ export function bindHospitalPricing(form, load, search) {
     amount.value = cents && Number.isSafeInteger(total) && total > 0 ? (total / 100).toFixed(2) : '';
   }
   function choose(row) {
+    if (row !== selected) modelOptions(row);
     selected = row;
     calculate();
     const hospitalName = hospital.selectedOptions[0]?.textContent || '';
@@ -99,6 +138,8 @@ export function bindHospitalPricing(form, load, search) {
     if (!current || hospital.value !== current || !selected) throw Error('請選擇本院產品');
     calculate();
     if (!(Number(qty.value) > 0) || (selected.cents && !amount.value)) throw Error('請確認數量及發票價');
-    return {key:selected.key, pending:!selected.cents, unitPrice:price.value || null, amount:amount.value || null};
+    const modelCode = models.value === '__manual' ? custom.value.trim() : models.value;
+    if (!modelCode) throw Error('請選擇或輸入型號');
+    return {modelCode, key:selected.key, pending:!selected.cents, unitPrice:price.value || null, amount:amount.value || null};
   };
 }
