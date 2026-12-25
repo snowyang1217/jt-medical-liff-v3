@@ -1,3 +1,4 @@
+import { bindHospitalPricing } from './hospital-pricing.js';
 import { callApi } from './api.js?v=20261125-owner-pilot';
 import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-boss-export-header';
 import { createReportImages } from './report-image.js?v=20261203-report-png-comparison';
@@ -118,7 +119,7 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
         <div><small data-staff-status role="status"></small><button type="button" class="secondary" data-staff-retry hidden>重試載入名單</button></div>`
       + lookup('hospitalId', '客戶／醫院') + performanceDepartmentField()
       + input('doctor', '醫師', 'text', 'maxlength="100"', false)
-      + lookup('productId', '產品') + input('quantity', '數量', 'number', 'min="0" step="any"')
+      + '<section data-prices></section>' + input('quantity', '數量', 'number', 'min="0" step="any"')
       + input('lot', '批號（LOT）', 'text', 'placeholder="可填無或留空"', false)
       + input('expiry', '有效期限（EXP）', 'text', 'placeholder="可填無或留空"', false)
       + input('unitPrice', '單價（TWD）', 'number', 'min="0" step="0.01"', false)
@@ -303,7 +304,7 @@ function bindLookup(box, request, page) {
     button.after(choices);
     select.addEventListener('change', () => choices.replaceChildren());
   }
-  const clear = () => { choices?.replaceChildren(); select.length = 1; select.value = ''; };
+  const clear = () => { choices?.replaceChildren(); select.length = 1; select.value = ''; if (page === 'performance' && select.name === 'hospitalId') select.dispatchEvent(new Event('change')); };
   const find = () => {
     if (button.disabled) return;
     clear();
@@ -376,7 +377,7 @@ function recordCard(page, row, readOnly) {
     ${row.lot ? `<p>批號　${escapeHtml(row.lot)}</p>` : ''}
     ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}
     ${Number.isFinite(row.unitPrice) ? `<p>單價　${amountFormat.format(row.unitPrice)}</p>` : ''}
-    <p>發票價　${amountFormat.format(row.amount)}</p></div></article>`;
+    <p>發票價　${row.pending === true ? '待內勤確認' : amountFormat.format(row.amount)}</p></div></article>`;
   return `<article class="record-card"><div><strong>${title}</strong><p>預計交接日期　${date}</p>
     <p>交接人　${escapeHtml(row.sender)}　接收人　${escapeHtml(row.receiver)}</p>
     ${row.custodian ? `<p>目前保管人　${escapeHtml(row.custodian)}</p>` : ''}
@@ -393,7 +394,7 @@ function recordCard(page, row, readOnly) {
 function validRow(page, row) {
   if (!isId(row?.id) || typeof row.label !== 'string' || (row.date && typeof row.date !== 'string')) return false;
   if (page === 'transfer') return typeof row.status === 'string';
-  return Number.isFinite(row.quantity) && (page !== 'report' || Number.isFinite(row.amount));
+  return Number.isFinite(row.quantity) && (page !== 'report' || row.pending === true || Number.isFinite(row.amount));
 }
 
 function forecastRecords(result) {
@@ -1020,6 +1021,20 @@ export function bindOperation(root, profile, api = callApi) {
     retry.onclick = loadStaff;
     void loadStaff();
   }
+  const readPricing = page === 'performance' ? bindHospitalPricing(form,
+    async hospitalId => {
+      const result = await request('SEARCH_REFERENCES', {model: page,
+        data: {field: 'productId', keyword: '本院報價:' + hospitalId}});
+      if (String(result.hospitalId) !== hospitalId) throw Error('請重新載入本院報價');
+      return result.quotes;
+    },
+    async keyword => {
+      const {options} = await request('SEARCH_REFERENCES', {model: page, data: {field: 'productId', keyword}});
+      return options.map(item => {
+        if (!isId(item.id) || typeof item.label !== 'string') throw Error();
+        return {key:'product:' + item.id, label:item.label};
+      });
+    }) : null;
   const resetLookups = [...form.querySelectorAll('[data-lookup]')].map((box) => bindLookup(box, request, page));
   const button = form.querySelector('button[type="submit"]');
   const status = form.querySelector(':scope > [role="status"]');
@@ -1027,7 +1042,18 @@ export function bindOperation(root, profile, api = callApi) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void withStatus(button, status, '送出中…', async () => {
-      const values = entryValues(page, Object.fromEntries(new FormData(form)));
+      const choice = readPricing?.();
+      const fields = Object.fromEntries(new FormData(form));
+      if (choice?.pending) {
+        delete fields.amount;
+        delete fields.unitPrice;
+      }
+      const values = entryValues(page, fields);
+      if (choice) {
+        values.pricingStatus = choice.pending ? 'pending' : 'quoted';
+        if (/^product:[1-9][0-9]*$/.test(choice.key)) values.productId = Number(choice.key.slice(8));
+        else values.quoteKey = choice.key;
+      }
       if (custody && !custody.owns(values.machineId)) throw new Error('請選擇你目前保管的機台。');
       requestId = createRequestId(requestId, values);
       const send = (data) => request('CREATE_RECORD', { model: page, data: { ...data, requestId: requestId.id } });
