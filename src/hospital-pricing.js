@@ -23,7 +23,8 @@ export function bindHospitalPricing(form, load, search) {
   function choose(row) {
     selected = row;
     calculate();
-    chosen.textContent = row ? '已選擇 ' + row.label + (row.cents ? ' ／ ' + row.unit : '｜尚未建立報價，送出後由內勤確認') : '';
+    const hospitalName = hospital.selectedOptions[0]?.textContent || '';
+    chosen.textContent = row ? hospitalName + '｜' + '已選擇 ' + row.label + (row.cents ? ' ／ ' + row.unit : '｜尚未建立報價，送出後由內勤確認') : '';
     for (const btn of host.querySelectorAll('[data-pick]')) {
       const on = row?.key === btn.dataset.pick;
       btn.setAttribute('aria-pressed', String(on));
@@ -47,6 +48,7 @@ export function bindHospitalPricing(form, load, search) {
     const token = ++epoch;
     seq++;
     current = hospital.value;
+    at('strong').textContent = current ? hospital.selectedOptions[0].textContent + '｜已報價產品' : '本院已報價產品';
     quotes = [];
     choose(null);
     qty.value = keyword.value = '';
@@ -59,6 +61,7 @@ export function bindHospitalPricing(form, load, search) {
       const rows = await load(current);
       if (token !== epoch) return;
       if (!Array.isArray(rows) || rows.some(r => !r.key || !r.label || !r.unit || !Number.isSafeInteger(r.cents) || r.cents <= 0)
+        || new Set(rows.map(r => r.label.trim().toLowerCase())).size !== rows.length
         || new Set(rows.map(r => r.key)).size !== rows.length) throw Error();
       quotes = rows;
       draw(items, rows);
