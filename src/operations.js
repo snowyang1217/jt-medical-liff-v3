@@ -29,7 +29,7 @@ const titles = {
   forecast: '我的訂貨預估',
   transfer: '機台交接',
   report: '業績統計',
-  performance: '跟刀業績輸入'
+  performance: '業績輸入'
 };
 
 function lookup(name, label) {
@@ -117,6 +117,8 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
       + lookup('hospitalId', '客戶／醫院') + performanceDepartmentField()
       + input('doctor', '醫師', 'text', 'maxlength="100"', false)
       + lookup('productId', '產品') + input('quantity', '數量', 'number', 'min="0" step="any"')
+      + input('lot', '批號（LOT）', 'text', 'placeholder="可填無或留空"', false)
+      + input('expiry', '有效期限（EXP）', 'text', 'placeholder="可填無或留空"', false)
       + input('unitPrice', '單價（TWD）', 'number', 'min="0" step="0.01"', false)
       + input('amount', '發票價（TWD）', 'number', 'min="0" step="0.01"')
   };
@@ -365,6 +367,8 @@ function recordCard(page, row, readOnly) {
     ${row.department ? `<p>科別　${escapeHtml(row.department)}</p>` : ''}
     ${row.doctor ? `<p>醫師　${escapeHtml(row.doctor)}</p>` : ''}
     <p>數量　${quantityFormat.format(row.quantity)}</p>
+    ${row.lot ? `<p>批號　${escapeHtml(row.lot)}</p>` : ''}
+    ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}
     ${Number.isFinite(row.unitPrice) ? `<p>單價　${amountFormat.format(row.unitPrice)}</p>` : ''}
     <p>發票價　${amountFormat.format(row.amount)}</p></div></article>`;
   return `<article class="record-card"><div><strong>${title}</strong><p>預計交接日期　${date}</p>
