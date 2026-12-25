@@ -32,6 +32,9 @@ export function bindHospitalPricing(form, load, search) {
   const details = at('details'), keyword = at('input'), chosen = at('[data-selection]');
   let local = [];
   let epoch = 0, seq = 0, current = '', selected, quotes = [];
+  const whole = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+  let exactAmount = '';
+  price.type = amount.type = 'text';
   price.readOnly = amount.readOnly = true;
   amount.required = false;
   const models = at('[data-model]'), custom = at('[data-model-input]');
@@ -55,9 +58,10 @@ export function bindHospitalPricing(form, load, search) {
   }
   function calculate() {
     const cents = selected?.cents;
-    price.value = cents ? String(cents / 100) : '';
+    price.value = cents ? whole.format(cents / 100) : '';
     const total = Math.round(cents * Number(qty.value));
-    amount.value = cents && Number.isSafeInteger(total) && total > 0 ? (total / 100).toFixed(2) : '';
+    exactAmount = cents && Number.isSafeInteger(total) && total > 0 ? (total / 100).toFixed(2) : '';
+    amount.value = exactAmount ? whole.format(Number(exactAmount)) : '';
   }
   function choose(row) {
     if (row !== selected) modelOptions(row);
@@ -79,7 +83,7 @@ export function bindHospitalPricing(form, load, search) {
       btn.dataset.pick = row.key;
       btn.className = 'secondary';
       btn.style.cssText = 'width:100%;text-align:left;min-height:48px;background:white;color:#125c53;border:1px solid #badad2;margin:4px 0;padding:12px;border-radius:10px';
-      btn.textContent = row.label + (row.cents ? '　NT$ ' + (row.cents / 100).toLocaleString('zh-TW') + ' / ' + row.unit : '　待確認');
+      btn.textContent = row.label + (row.cents ? '　NT$ ' + whole.format(row.cents / 100) + ' / ' + row.unit : '　待確認');
       btn.onclick = () => choose(row);
       target.append(btn);
     }
@@ -145,6 +149,6 @@ export function bindHospitalPricing(form, load, search) {
     if (!(Number(qty.value) > 0) || (selected.cents && !amount.value)) throw Error('請確認數量及發票價');
     const modelCode = models.value === '__manual' ? custom.value.trim() : models.value;
     if (!modelCode) throw Error('請選擇或輸入型號');
-    return {modelCode, key:selected.key, pending:!selected.cents, unitPrice:price.value || null, amount:amount.value || null};
+    return {modelCode, key:selected.key, pending:!selected.cents, unitPrice:selected.cents ? String(selected.cents / 100) : null, amount:exactAmount || null};
   };
 }
