@@ -1027,7 +1027,7 @@ export function bindOperation(root, profile, api = callApi) {
       const result = await request('SEARCH_REFERENCES', {model: page,
         data: {field: 'productId', keyword: '本院報價:' + hospitalId}});
       if (String(result.hospitalId) !== hospitalId) throw Error('請重新載入本院報價');
-      return result.quotes;
+      return {quotes: result.quotes, unpriced: result.unpriced};
     },
     async keyword => {
       const {options} = await request('SEARCH_REFERENCES', {model: page, data: {field: 'productId', keyword}});
@@ -1054,7 +1054,14 @@ export function bindOperation(root, profile, api = callApi) {
         values.modelCode = choice.modelCode;
         values.pricingStatus = choice.pending ? 'pending' : 'quoted';
         if (/^product:[1-9][0-9]*$/.test(choice.key)) values.productId = Number(choice.key.slice(8));
-        else values.quoteKey = choice.key;
+        else {
+          if (!/^quote:[1-9]\d*$/.test(choice.key)) throw Error('請重新載入本院報價');
+          // Reserved transport value outside Odoo's record ID range. The server verifies the quote independently.
+          values.productId = 9000000000;
+          values.quoteKey = choice.key;
+        }
+        // Make requires a numeric transport value. Odoo converts pending amounts to unset.
+        if (choice.pending) values.amount = 0;
       }
       if (custody && !custody.owns(values.machineId)) throw new Error('請選擇你目前保管的機台。');
       requestId = createRequestId(requestId, values);
@@ -1069,7 +1076,7 @@ export function bindOperation(root, profile, api = callApi) {
       requestId = undefined;
       form.reset();
       resetLookups.forEach((reset) => reset());
-      const message = page === 'transfer' ? '已送出交接申請'
+      const message = choice?.pending ? '已送出，待內勤確認價格' : page === 'transfer' ? '已送出交接申請'
         : outcome === 'unchanged' ? '已有相同數量的預估'
         : outcome === 'quantity_updated' ? '已修正原預估數量' : '已送出';
       status.textContent = `${message}，紀錄編號 ${recordId}。`;
