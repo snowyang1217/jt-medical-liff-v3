@@ -96,7 +96,7 @@ function pendingTransfersView() {
 function custodyView() {
   return `<section aria-labelledby="custody-heading" data-custody>
     <h2 id="custody-heading">我保管的機台 <small data-total></small></h2>
-    <label class="field"><span>搜尋機台</span><input type="search" aria-label="搜尋機台" data-filter placeholder="輸入機台名稱或編號" /></label>
+    <label class="field"><span>篩選我保管的機台</span><input type="search" aria-label="篩選我保管的機台" data-filter placeholder="輸入機台名稱或編號" /></label>
     <button type="button" class="secondary" data-find>搜尋</button>
     <p data-filter-note role="status"></p>
     <button class="secondary" type="button" data-custody-refresh>更新保管機台</button>
@@ -130,11 +130,16 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
     <div class="page-head"><button class="back" data-page="home" aria-label="回首頁">‹</button><div><h1>${titles[page]}</h1></div></div>
     ${page === 'transfer' ? '<a class="notice pending-transfer-link" href="#pending-transfer-heading" data-pending-link hidden></a>'
       + `<nav aria-label="機台交接功能" class="machine-nav">
-        <button type="button" data-pane="mine" aria-pressed="true">我保管的機台</button>
+        <button type="button" data-pane="mine" aria-pressed="true">搜尋機台</button>
         <button type="button" data-pane="pending" aria-pressed="false">待我確認</button>
         <button type="button" data-pane="history" aria-pressed="false">交接紀錄</button>
       </nav>
-      <div data-panel="mine">${custodyView()}</div>
+      <div data-panel="mine"><section data-company-search><h2>搜尋機台</h2>
+      <form><label class="field">機台名稱或編號<input type="search" required maxlength="60" placeholder="輸入關鍵字" /></label>
+      <button type="submit" class="primary">查詢全公司</button></form>
+      <p role="status">點選機台可查看保管狀況。</p>
+      <div class="list"></div><button type="button" hidden class="secondary">載入更多</button>
+    </section>${custodyView()}</div>
       <div data-panel="pending" hidden>${pendingTransfersView()}</div>
       <div data-panel="history" hidden>${recordsView(page)}</div>` : ''}
     ${page === 'report' || readOnly ? '' : `<form data-entry${page === 'transfer' ? ' hidden' : ''}>
@@ -209,7 +214,73 @@ async function withStatus(button, status, message, run) {
   }
 }
 
+function bindCompanySearch(root, request) {
+  const box = root.querySelector('[data-company-search]');
+  const form = box.querySelector('form');
+  const field = form.querySelector('input');
+  const status = box.querySelector('p');
+  const list = box.querySelector('.list');
+  const more = box.querySelector('.secondary');
+  let version = 0, cursor = 0;
+  function reset() {
+    version++;
+    list.replaceChildren();
+    cursor = 0;
+    more.hidden = true;
+    status.textContent = '';
+    form.querySelector('button').disabled = false;
+  }
+  field.oninput = reset;
+  async function search() {
+    const keyword = field.value.normalize('NFKC').trim();
+    if (!/[^%_\\\s]/u.test(keyword)) {
+      status.textContent = '請輸入機台名稱或編號。';
+      return;
+    }
+    const current = ++version;
+    more.hidden = true;
+    form.querySelector('button').disabled = true;
+    status.textContent = '查詢中…';
+    try {
+      const data = { field: 'machineId', scope: 'company', keyword, cursor };
+      const result = await request('SEARCH_REFERENCES', { model: 'transfer', data });
+      if (current !== version) return;
+      const rows = result.references;
+      if (!Array.isArray(rows) || rows.length > 51 || rows.some((r,i) =>
+        !isId(r?.id) || r.id <= (i ? rows[i-1].id : cursor) || typeof r.x_name !== 'string' ||
+        !(r.x_studio_many2one_2 === false || (Array.isArray(r.x_studio_many2one_2) &&
+          typeof r.x_studio_many2one_2[1] === 'string')))) throw Error('未能取得保管人資料，請稍後再試。');
+      for (const row of rows.slice(0,50)) {
+        const card = document.createElement('details');
+        card.className = 'record-card';
+        const title = document.createElement('summary');
+        title.style.cssText = 'cursor:pointer;padding:12px 0;font-weight:700;overflow-wrap:anywhere';
+        title.textContent = [row.x_name, row.x_studio_char_1].filter(Boolean).join(' · ');
+        const holder = document.createElement('p');
+        holder.textContent = row.x_studio_many2one_2
+          ? '目前由 ' + row.x_studio_many2one_2[1] + ' 保管'
+          : '保管人未指定';
+        card.append(title,holder);
+        list.append(card);
+        cursor = row.id;
+      }
+      more.hidden = rows.length <= 50;
+      status.textContent = cursor ? '已顯示 ' + list.childElementCount + ' 台' : '找不到符合的機台。';
+    } catch (e) {
+      if (version === current) {
+        status.textContent = e.message;
+        more.hidden = !cursor;
+      }
+    } finally {
+      if (version === current) form.querySelector('button').disabled = false;
+    }
+  }
+  form.onsubmit = e => { e.preventDefault(); reset(); void search(); };
+  more.onclick = () => void search();
+}
+
 function bindCustody(root, request) {
+  bindCompanySearch(root, request);
   const section = root.querySelector('[data-custody]');
   const list = section.querySelector('[data-custody-results]');
   const status = section.querySelector('.empty');
