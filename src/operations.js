@@ -114,6 +114,8 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
     </label>` + lookup('receiverId', '接收員工')
       + input('plannedDate', '預計交接日期', 'date'),
     performance: input('serviceDate', '跟刀日期', 'date', `value="${today()}"`)
+      + `<label class="field"><span>跟刀人員</span><select name="assistantId" required><option value="">請選擇跟刀人員或無</option><option value="none">無</option></select></label>
+        <div><small data-staff-status role="status"></small><button type="button" class="secondary" data-staff-retry hidden>重試載入名單</button></div>`
       + lookup('hospitalId', '客戶／醫院') + performanceDepartmentField()
       + input('doctor', '醫師', 'text', 'maxlength="100"', false)
       + lookup('productId', '產品') + input('quantity', '數量', 'number', 'min="0" step="any"')
@@ -156,7 +158,10 @@ export function entryValues(page, values) {
   }
   const data = { note };
   for (const [name, value] of Object.entries(values)) {
-    if (name.endsWith('Id')) {
+    if (name === 'assistantId' && page === 'performance') {
+      if (value !== 'none' && !isId(Number(value))) throw new Error('請選擇跟刀人員或無。');
+      data[name] = value;
+    } else if (name.endsWith('Id')) {
       const id = Number(value);
       if (!isId(id)) throw new Error('請從查詢結果選擇資料。');
       data[name] = id;
@@ -367,6 +372,7 @@ function recordCard(page, row, readOnly) {
     ${row.department ? `<p>科別　${escapeHtml(row.department)}</p>` : ''}
     ${row.doctor ? `<p>醫師　${escapeHtml(row.doctor)}</p>` : ''}
     <p>數量　${quantityFormat.format(row.quantity)}</p>
+    ${row.assistant ? `<p>跟刀人員　${escapeHtml(row.assistant)}</p>` : ''}
     ${row.lot ? `<p>批號　${escapeHtml(row.lot)}</p>` : ''}
     ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}
     ${Number.isFinite(row.unitPrice) ? `<p>單價　${amountFormat.format(row.unitPrice)}</p>` : ''}
@@ -988,6 +994,32 @@ export function bindOperation(root, profile, api = callApi) {
   const reloadRecords = bindRecords(root, request, page, custody?.refresh, profile.name);
   const form = root.querySelector('[data-entry]');
   if (!form) return;
+  if (page === 'performance') {
+    const list = form.elements.namedItem('assistantId');
+    const hint = form.querySelector('[data-staff-status]');
+    const retry = form.querySelector('[data-staff-retry]');
+    const loadStaff = async () => {
+      retry.hidden = true;
+      hint.textContent = '正在載入業務名單…';
+      try {
+        const { assistants } = await request('SEARCH_REFERENCES', {
+          model: page, data: { field: 'hospitalId', keyword: '跟刀人員名單' }
+        });
+        if (!Array.isArray(assistants) || assistants.some(p => !isId(p?.id) || typeof p.label !== 'string' || !p.label.trim())) throw Error();
+        const names = assistants.map(p => p.label);
+        for (const { id, label } of assistants) {
+          const title = names.indexOf(label) === names.lastIndexOf(label) ? label : label + '（ID ' + id + '）';
+          list.add(new Option(title, String(id)));
+        }
+        hint.textContent = assistants.length ? '' : '目前沒有可選的業務人員。';
+      } catch {
+        hint.textContent = '名單載入失敗，請重試。若無跟刀人員，可選「無」。';
+        retry.hidden = false;
+      }
+    };
+    retry.onclick = loadStaff;
+    void loadStaff();
+  }
   const resetLookups = [...form.querySelectorAll('[data-lookup]')].map((box) => bindLookup(box, request, page));
   const button = form.querySelector('button[type="submit"]');
   const status = form.querySelector(':scope > [role="status"]');
