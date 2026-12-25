@@ -373,6 +373,7 @@ function recordCard(page, row, readOnly) {
     ${row.department ? `<p>科別　${escapeHtml(row.department)}</p>` : ''}
     ${row.doctor ? `<p>醫師　${escapeHtml(row.doctor)}</p>` : ''}
     <p>數量　${quantityFormat.format(row.quantity)}</p>
+    ${row.modelCode ? `<p>型號　${escapeHtml(row.modelCode)}</p>` : ''}
     ${row.assistant ? `<p>跟刀人員　${escapeHtml(row.assistant)}</p>` : ''}
     ${row.lot ? `<p>批號　${escapeHtml(row.lot)}</p>` : ''}
     ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}
@@ -1050,6 +1051,7 @@ export function bindOperation(root, profile, api = callApi) {
       }
       const values = entryValues(page, fields);
       if (choice) {
+        values.modelCode = choice.modelCode;
         values.pricingStatus = choice.pending ? 'pending' : 'quoted';
         if (/^product:[1-9][0-9]*$/.test(choice.key)) values.productId = Number(choice.key.slice(8));
         else values.quoteKey = choice.key;
