@@ -365,31 +365,38 @@ function recordCard(page, row, readOnly) {
   const note = page === 'transfer'
     ? `<p data-transfer-note style="font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere"><b>備註</b>　${escapeHtml(typeof row.note === 'string' && row.note.trim() ? row.note.trim() : '未填寫')}</p>`
     : row.note ? `<p>${escapeHtml(row.note)}</p>` : '';
-  if (page === 'forecast') return `<article class="record-card"><div><strong>${title}</strong>
-    <p>預估月份　${escapeHtml(row.date?.slice(0, 7))}</p><p>預估數量　${quantityFormat.format(row.quantity)}</p>
-    <p>狀態　${escapeHtml(row.status)}</p>${note}</div></article>`;
-  if (page === 'report') return `<article class="record-card"><div><strong>${title}</strong>
-    <p>${date}　${escapeHtml(row.hospital)}</p>
+  const card = (meta, detail, actions = '') => `<article class="record-card" style="display:block;overflow-wrap:anywhere">
+    <details class="record-detail">
+      <summary style="cursor:pointer;min-height:44px;line-height:1.55;color:#155c58">
+        <strong>${title}</strong>
+        <span style="display:block;font-size:14px;color:#42586a;margin-top:4px">${meta}</span>
+      </summary>
+      <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:6px">${detail}</div>
+    </details>${actions}</article>`;
+  if (page === 'forecast') return card(
+    `${escapeHtml(row.date?.slice(0, 7))}　預估數量 ${quantityFormat.format(row.quantity)}`,
+    `<p>狀態　${escapeHtml(row.status)}</p>${note || '<p>備註　未填寫</p>'}`);
+  if (page === 'report') return card(
+    `${date}　${escapeHtml(row.hospital)}<br>發票價　${row.pending === true ? '待內勤確認' : amountFormat.format(row.amount)}`,
+    `<p>數量　${quantityFormat.format(row.quantity)}</p>
+    ${row.modelCode ? `<p>型號　${escapeHtml(row.modelCode)}</p>` : ''}
+    ${Number.isFinite(row.unitPrice) && !row.pending ? `<p>單價　${amountFormat.format(row.unitPrice)}</p>` : ''}
     ${row.department ? `<p>科別　${escapeHtml(row.department)}</p>` : ''}
     ${row.doctor ? `<p>醫師　${escapeHtml(row.doctor)}</p>` : ''}
-    <p>數量　${quantityFormat.format(row.quantity)}</p>
-    ${row.modelCode ? `<p>型號　${escapeHtml(row.modelCode)}</p>` : ''}
     ${row.assistant ? `<p>跟刀人員　${escapeHtml(row.assistant)}</p>` : ''}
     ${row.lot ? `<p>批號　${escapeHtml(row.lot)}</p>` : ''}
-    ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}
-    ${Number.isFinite(row.unitPrice) ? `<p>單價　${amountFormat.format(row.unitPrice)}</p>` : ''}
-    <p>發票價　${row.pending === true ? '待內勤確認' : amountFormat.format(row.amount)}</p></div></article>`;
-  return `<article class="record-card"><div><strong>${title}</strong><p>預計交接日期　${date}</p>
-    <p>交接人　${escapeHtml(row.sender)}　接收人　${escapeHtml(row.receiver)}</p>
-    ${row.custodian ? `<p>目前保管人　${escapeHtml(row.custodian)}</p>` : ''}
-    <p data-transfer-status>交接狀態　${escapeHtml(row.status)}</p>${note}
-    ${row.rejectionReason ? `<p>拒絕原因　${escapeHtml(row.rejectionReason)}</p>` : ''}
-    ${!readOnly && row.canRespond === true && row.status === '待確認' ? `<form data-response="${row.id}">
+    ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}${note}`);
+  return card(
+    `預計交接日期　${date}<br><span data-transfer-status>交接狀態　${escapeHtml(row.status)}</span>`,
+    `<p>交接人　${escapeHtml(row.sender)}　接收人　${escapeHtml(row.receiver)}</p>
+    ${row.custodian ? `<p>目前保管人　${escapeHtml(row.custodian)}</p>` : ''}${note}
+    ${row.rejectionReason ? `<p>拒絕原因　${escapeHtml(row.rejectionReason)}</p>` : ''}`,
+    !readOnly && row.canRespond === true && row.status === '待確認' ? `<form data-response="${row.id}">
       <label class="field"><span>拒絕原因</span><textarea name="reason" maxlength="1000"></textarea></label>
       <button type="submit" class="secondary" name="decision" value="accept">確認接收</button>
       <button type="submit" class="secondary" name="decision" value="reject">拒絕交接</button>
       <p class="empty" role="status"></p>
-    </form>` : row.awaitingMe ? '<p>待接收 · 這筆尚未開放在 LINE 確認</p>' : ''}</div></article>`;
+    </form>` : row.awaitingMe ? '<p>待接收 · 這筆尚未開放在 LINE 確認</p>' : '');
 }
 
 function validRow(page, row) {
@@ -817,7 +824,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
           report.innerHTML = renderPerformanceReport(reportData);
           bindReportDownload(report, { ...reportData, identityName: profileName });
           personalRows = rows;
-          if (rows.length) list.innerHTML = '<h3>我的跟刀明細</h3>';
+          if (rows.length) list.innerHTML = '<h3>我的業績明細</h3>';
           showMorePersonal();
           status.textContent = '';
           return;
