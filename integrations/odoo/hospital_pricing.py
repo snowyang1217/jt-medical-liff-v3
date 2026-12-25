@@ -35,3 +35,18 @@ def check_hospital_quote(rows, key, quantity, unit_price, amount):
     if total <= 0 or unit_price != price or amount != total:
         raise UserError("報價或數量已變更，請重新選擇。")
     return item["label"], price, total
+
+
+def quoted_performance(rows, payload):
+    # The model is a reporting dimension, never a price key.
+    model = payload.get("modelCode")
+    if not isinstance(model, str) or not model.strip() or len(model) > 80:
+        raise UserError("請選擇或輸入型號。")
+    quantity = payload.get("quantity")
+    if isinstance(quantity, bool) or not isinstance(quantity, (float, int)) or not 0 < quantity < 10**15:
+        raise UserError("請確認數量。")
+    label, price, amount = check_hospital_quote(
+        rows, payload.get("quoteKey"), quantity, payload.get("unitPrice"), payload.get("amount")
+    )
+    return {"item": label, "modelCode": model.strip(), "unitPrice": price,
+            "amount": amount, "pending": price is None}
