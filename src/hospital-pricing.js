@@ -20,16 +20,17 @@ export function bindHospitalPricing(form, load, search) {
   const at = selector => host.querySelector(selector);
   host.innerHTML = `<strong>本院已報價產品</strong><p aria-live="polite" data-msg></p>
     <div data-items></div><button type="button" hidden class="secondary" data-retry>重新載入報價</button>
-    <details hidden><summary>顯示其他產品</summary><input type="search" aria-label="搜尋其他產品" placeholder="輸入產品關鍵字" maxlength="80">
+    <details hidden><summary style="padding:14px 0;color:#14675c;cursor:pointer">其他產品（待確認價格）</summary><input type="search" aria-label="搜尋其他產品" placeholder="輸入產品關鍵字" maxlength="80">
     <button class="secondary" type="button" data-find>查詢</button><div data-more></div></details>
     <p aria-live="polite" data-selection></p>
     <div data-model-area hidden>
-      <label class="field"><span>型號</span><select data-model></select></label>
+      <label class="field"><span>型號<b>＊</b></span><select data-model></select></label>
       <label class="field" data-custom hidden><span>輸入其他型號</span>
         <input type="text" data-model-input maxlength="80" placeholder="請依產品標示輸入"></label>
     </div>`;
   const msg = at('[data-msg]'), items = at('[data-items]'), more = at('[data-more]');
   const details = at('details'), keyword = at('input'), chosen = at('[data-selection]');
+  let local = [];
   let epoch = 0, seq = 0, current = '', selected, quotes = [];
   price.readOnly = amount.readOnly = true;
   amount.required = false;
@@ -88,7 +89,7 @@ export function bindHospitalPricing(form, load, search) {
     seq++;
     current = hospital.value;
     at('strong').textContent = current ? hospital.selectedOptions[0].textContent + '｜已報價產品' : '本院已報價產品';
-    quotes = [];
+    quotes = []; local = [];
     choose(null);
     qty.value = keyword.value = '';
     items.replaceChildren(); more.replaceChildren();
@@ -97,17 +98,19 @@ export function bindHospitalPricing(form, load, search) {
     msg.textContent = current ? '載入報價中…' : '請先選擇醫院';
     if (!current) return;
     try {
-      const rows = await load(current);
+      const {quotes: rows, unpriced} = await load(current);
       if (token !== epoch) return;
       if (!Array.isArray(rows) || rows.some(r => !r.key || !r.label || !r.unit || !Number.isSafeInteger(r.cents) || r.cents <= 0)
         || new Set(rows.map(r => r.label.trim().toLowerCase())).size !== rows.length
         || new Set(rows.map(r => r.key)).size !== rows.length) throw Error();
       quotes = rows;
+      local = Array.isArray(unpriced) ? unpriced.map(r => ({key:r.key,label:r.label})) : [];
       draw(items, rows);
       msg.textContent = rows.length ? '點選下列產品即可帶入單價' : '本院尚無確認報價，請搜尋其他產品';
       details.hidden = false;
       details.open = !rows.length;
-      more.textContent = '輸入關鍵字搜尋未報價產品';
+      if (Array.isArray(unpriced) && unpriced.length) draw(more, unpriced.map(r => ({key:r.key,label:r.label})));
+      else more.textContent = '輸入關鍵字搜尋未報價產品';
     } catch {
       if (token !== epoch) return;
       msg.textContent = '報價載入失敗，請重新載入。';
@@ -122,12 +125,14 @@ export function bindHospitalPricing(form, load, search) {
     try {
       const rows = await search(term, current);
       if (token !== seq) return;
-      draw(more, rows.filter(r => !quotes.some(q => q.key === r.key)).map(r => ({key:r.key, label:r.label})));
+      const matches = local.filter(r => r.label.toLowerCase().includes(term.toLowerCase()));
+      const others = rows.filter(r => ![...quotes,...local].some(q => q.label.trim().toLowerCase() === r.label.trim().toLowerCase()));
+      draw(more, [...matches, ...others]);
       if (!more.childElementCount) more.textContent = '查無其他產品，請查看上方已報價清單';
     } catch { if (token === seq) more.textContent = '查詢失敗，請重試'; }
   }
   at('[data-find]').onclick = find;
-  keyword.oninput = () => { seq++; more.replaceChildren(); };
+  keyword.oninput = () => { seq++; draw(more, keyword.value.trim() ? [] : local); };
   keyword.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
   hospital.addEventListener('change', change);
   qty.addEventListener('input', calculate);
