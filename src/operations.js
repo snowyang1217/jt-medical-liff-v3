@@ -1,13 +1,13 @@
-import { bindHospitalPricing } from './hospital-pricing.js';
+import { bindHospitalPricing } from './hospital-pricing.js?v=20261225-twd-int';
 import { callApi } from './api.js?v=20261125-owner-pilot';
-import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261202-boss-export-header';
+import { bindOwnerReport, validOwnerReport } from './owner-report.js?v=20261225-twd-int';
 import { createReportImages } from './report-image.js?v=20261203-report-png-comparison';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
 })[char]);
 const quantityFormat = new Intl.NumberFormat('zh-TW', { maximumSignificantDigits: 12 });
-const amountFormat = new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 2 });
+const amountFormat = new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 });
 const isId = (value) => Number.isSafeInteger(value) && value > 0;
 const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && !value.startsWith('0000');
 const taipeiDateFormat = new Intl.DateTimeFormat('sv-SE', {
@@ -1052,6 +1052,11 @@ export function bindOperation(root, profile, api = callApi) {
     void withStatus(button, status, '送出中…', async () => {
       const choice = readPricing?.();
       const fields = Object.fromEntries(new FormData(form));
+      // Keep the exact quote for server validation. Only the visible fields round to dollars.
+      if (choice && !choice.pending) {
+        fields.amount = choice.amount;
+        fields.unitPrice = choice.unitPrice;
+      }
       if (choice?.pending) {
         delete fields.amount;
         delete fields.unitPrice;

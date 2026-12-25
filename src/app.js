@@ -1,8 +1,8 @@
 import { getProfile, callApi } from './api.js?v=20261222-session';
-import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261225-lot-expiry';
+import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261225-twd-int';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
-import { operationView, bindOperation } from './operations.js?v=20261225-details-v2';
+import { operationView, bindOperation } from './operations.js?v=20261225-twd-int';
 
 const app = document.querySelector('#app');
 let profile = null;

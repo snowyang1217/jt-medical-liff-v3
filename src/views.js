@@ -71,7 +71,7 @@ export function tenderView() {
     </section>`;
 }
 
-const tenderAmountFormat = new Intl.NumberFormat('zh-TW');
+const tenderAmountFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 
 function tenderDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
