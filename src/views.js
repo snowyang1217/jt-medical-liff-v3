@@ -23,7 +23,7 @@ export function homeView(profile, availablePages) {
     ['tender','我的標案','查看負責的標案與截止日期','◫'],
     ['transfer','機台交接','填寫交接申請與查看紀錄','⇄'],
     ['report','業績統計','查看每月跟刀業績','▤'],
-    ['performance','跟刀業績輸入','登錄產品、數量與業績','◈']
+    ['performance','業績輸入','登錄產品、數量與業績','◈']
   ];
   return html`
     <div class="greeting"><p>您好，${escapeHtml(profile.name)}</p><h1>今天要處理什麼？</h1><small>${escapeHtml(profile.role)} · ${escapeHtml(profile.company)}</small></div>
@@ -111,7 +111,7 @@ export function productView() { return html`<div class="page-head"><button class
 
 export function profileView(profile) { return html`<div class="profile-card"><span class="avatar">${escapeHtml(profile.name.slice(0,1))}</span><h1>${escapeHtml(profile.name)}</h1><p>${escapeHtml(profile.role)} · ${escapeHtml(profile.company)}</p></div><section class="profile-list"><button>個人資料 <b>›</b></button><button>我的送出紀錄 <b>›</b></button><button>系統說明 <b>›</b></button></section>`; }
 
-export function recordView() { return html`<div class="page-head"><div><p>資料輸入</p><h1>選擇功能</h1></div></div><section class="action-list"><button data-page="forecast"><span>▱</span><div><strong>我的訂貨預估</strong><small>提交採購預估需求</small></div><b>›</b></button><button data-page="transfer"><span>⇄</span><div><strong>機台交接</strong><small>提出機台交接申請</small></div><b>›</b></button><button data-page="performance"><span>◈</span><div><strong>跟刀業績輸入</strong><small>登錄產品、數量與業績</small></div><b>›</b></button></section>`; }
+export function recordView() { return html`<div class="page-head"><div><p>資料輸入</p><h1>選擇功能</h1></div></div><section class="action-list"><button data-page="forecast"><span>▱</span><div><strong>我的訂貨預估</strong><small>提交採購預估需求</small></div><b>›</b></button><button data-page="transfer"><span>⇄</span><div><strong>機台交接</strong><small>提出機台交接申請</small></div><b>›</b></button><button data-page="performance"><span>◈</span><div><strong>業績輸入</strong><small>登錄產品、數量與業績</small></div><b>›</b></button></section>`; }
 
 export function loadingView() { return '<div class="loading"><span></span><p>正在載入系統…</p></div>'; }
 export function toast(message, type='success') { return `<div class="toast ${type}">${escapeHtml(message)}</div>`; }
