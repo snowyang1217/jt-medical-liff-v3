@@ -1,7 +1,7 @@
 const tabs = ['公司總覽', '各區業績', '區內人員'];
-const currency = new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 2 });
+const currency = new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat('zh-TW', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
-const shortNumber = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 });
+const shortNumber = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
 const esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
@@ -47,14 +47,14 @@ function trendChart(rows) {
     const top = (max - Math.max(amount, 0)) / spread * 100;
     return `<div class="owner-trend-month" aria-label="${monthLabel(month)} ${currency.format(amount)}">
       <div class="owner-trend-bar">
-        <small>${shortNumber.format(amount / 10000)}</small>
+        <small>${shortNumber.format(amount)}</small>
         <span style="--bar-top:${top}%;--bar-size:${size}%" class="${index === rows.length - 1 ? 'current' : ''}"></span>
         <i style="--zero:${zero}%"></i>
       </div>
       <b>${Number(month.slice(5))}月</b>
     </div>`;
   });
-  return `<div class="owner-trend" role="group" aria-label="近六個月發票價合計">${rowLabels.join('')}</div>`;
+  return `<div class="owner-trend" style="overflow-x:auto;grid-template-columns:repeat(6,minmax(92px,1fr))" role="group" aria-label="近六個月發票價合計">${rowLabels.join('')}</div>`;
 }
 
 function reportTable(rows, total, totalLabel, people = false) {
@@ -98,7 +98,7 @@ function reportSlide(data, month, active, region, total, identityName) {
     if (active === 0) {
       text(currency.format(total), 80, 204, '700 62px sans-serif');
       text(comparison(data), 82, 251, '600 26px sans-serif', '#08624c');
-      text('近 6 個月業績（萬元）', 82, 315, '600 25px sans-serif');
+      text('近 6 個月業績（元）', 82, 315, '600 25px sans-serif');
       const amounts = data.trend.map(({ amount }) => amount);
       const min = Math.min(0, ...amounts);
       const max = Math.max(0, ...amounts);
@@ -111,7 +111,7 @@ function reportSlide(data, month, active, region, total, identityName) {
         const height = Math.abs(amount) / spread * 195;
         ctx.fillStyle = index === data.trend.length - 1 ? '#08624c' : '#a8d4c5';
         ctx.fillRect(x, amount < 0 ? zero : zero - height, 105, height);
-        text(shortNumber.format(amount / 10000), x, 357, '600 21px sans-serif');
+        text(shortNumber.format(amount), x, 357, '600 21px sans-serif', '#12352e', 162);
         text(`${Number(period.slice(5))}月`, x, 610, '21px sans-serif');
       });
     } else {
@@ -156,7 +156,7 @@ export function bindOwnerReport(root, month, total, data, identityName) {
     if (active === 0) {
       panel.innerHTML = `<section class="owner-card"><h3>${Number(month.slice(5))} 月全公司業績</h3>
         <p class="owner-total">${currency.format(total)}</p><p class="owner-comparison">${comparison(data)}</p>
-        <div class="owner-chart-title"><h3>近 6 個月業績</h3><span>單位：萬元</span></div>${trendChart(data.trend)}</section>`;
+        <div class="owner-chart-title"><h3>近 6 個月業績</h3><span>單位：元</span></div>${trendChart(data.trend)}</section>`;
     } else if (active === 1) {
       panel.innerHTML = `<section class="owner-card"><h3>各區業績與成長率</h3>
         ${reportTable(regions, total, '全公司合計')}</section>`;
