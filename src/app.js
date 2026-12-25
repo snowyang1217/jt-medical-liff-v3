@@ -181,7 +181,8 @@ async function searchRecords(event, { prefix, action, key, nameField, label, pro
 
 function showSessionRecovery() {
   const sdk = window.liff;
-  const inside = sdk.isInClient();
+  let inside = false;
+  try { inside = sdk.isInClient(); } catch { /* init may have failed */ }
   const page = encodeURIComponent(launchedPage());
   const entry = 'https://liff.line.me/' + CONFIG.liffId + '?page=' + page;
   // Preserve only a known page, never tokens or OAuth callback parameters.
@@ -218,7 +219,9 @@ async function start() {
     profile = await getProfile();
     if (profile) render(launchedPage());
   } catch (error) {
-    if (error?.code === 'LINE_SESSION_EXPIRED') {
+    const message = typeof error === 'string' ? error : String(error?.message || '');
+    if (error?.code === 'LINE_SESSION_EXPIRED' || String(error?.code) === '401' ||
+        error?.status === 401 || /\baccess[ _-]+token\s+(?:(?:has|is|was)\s+)?expired\b/i.test(message)) {
       showSessionRecovery();
       return;
     }
