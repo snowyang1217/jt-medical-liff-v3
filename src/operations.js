@@ -110,7 +110,8 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
       + lookup('productId', '產品') + input('quantity', '預估數量', 'number', 'min="0" step="any"'),
     transfer: `<label class="field"><span>交接機台<b>＊</b></span>
       <select name="machineId" required><option value="">請選擇目前保管的機台</option></select>
-    </label>` + lookup('receiverId', '接收員工')
+    </label><label class="field">交接對象<select data-destination><option value="employee">公司同仁</option><option value="hospital">醫院</option></select></label>
+    <p data-warehouse-note hidden>送出後由指定同仁確認。任一人確認後，保管人改為總倉，交接紀錄保留醫院名稱。</p>` + lookup('receiverId', '接收員工')
       + input('plannedDate', '預計交接日期', 'date'),
     performance: input('serviceDate', '跟刀日期', 'date', `value="${today()}"`)
       + `<label class="field"><span>跟刀人員</span><select name="assistantId" required><option value="">請選擇跟刀人員或無</option><option value="none">無</option></select></label>
@@ -162,7 +163,11 @@ export function entryValues(page, values) {
   }
   const data = { note };
   for (const [name, value] of Object.entries(values)) {
-    if (name === 'assistantId' && page === 'performance') {
+    if (page === 'transfer' && name === 'receiverId' && /^hospital:[1-9][0-9]*$/.test(value)) {
+      data.recipientType = 'hospital';
+      data.contactId = Number(value.slice(9));
+      if (!isId(data.contactId)) throw Error('請重新選擇醫院。');
+    } else if (name === 'assistantId' && page === 'performance') {
       if (value !== 'none' && !isId(Number(value))) throw new Error('請選擇跟刀人員或無。');
       data[name] = value;
     } else if (name.endsWith('Id')) {
@@ -357,6 +362,7 @@ function bindLookup(box, request, page) {
   const button = box.querySelector('[data-search]');
   const select = box.querySelector('select');
   const status = box.querySelector('[role="status"]');
+  const destination = page === 'transfer' && box.dataset.lookup === 'receiverId' ? box.closest('form').querySelector('[data-destination]') : null;
   const choices = page === 'transfer' ? document.createElement('div') : null;
   if (choices) {
     choices.className = 'receiver-choices';
@@ -364,6 +370,21 @@ function bindLookup(box, request, page) {
     select.addEventListener('change', () => choices.replaceChildren());
   }
   const clear = () => { choices?.replaceChildren(); select.length = 1; select.value = ''; if (page === 'performance' && select.name === 'hospitalId') select.dispatchEvent(new Event('change')); };
+  let revision = 0;
+  const switchDestination = () => {
+    revision++;
+    const hospital = destination.value === 'hospital';
+    search.value = '';
+    clear();
+    status.textContent = '';
+    box.closest('form').querySelector('[data-warehouse-note]').hidden = !hospital;
+    box.querySelector('span').textContent = hospital ? '搜尋醫院' : '搜尋接收員工';
+    box.querySelectorAll('span')[1].textContent = hospital ? '接收醫院＊' : '接收員工＊';
+  };
+  if (destination) {
+    destination.onchange = switchDestination;
+    box.closest('form').addEventListener('reset', () => queueMicrotask(switchDestination));
+  }
   const find = () => {
     if (button.disabled) return;
     clear();
@@ -373,9 +394,13 @@ function bindLookup(box, request, page) {
       return;
     }
     void withStatus(button, status, '查詢中…', async () => {
-      const result = await request('SEARCH_REFERENCES', { model: page, data: { field: box.dataset.lookup, keyword } });
+      const rev = revision;
+      const hospital = destination?.value === 'hospital';
+      const result = await request('SEARCH_REFERENCES', { model: page, data: { field: box.dataset.lookup, keyword, ...(hospital ? {recipientType:'hospital'} : {}) } });
+      if (rev !== revision) return;
+      if (hospital && !Array.isArray(result.hospitals)) throw Error('醫院交接尚未開通。');
       if (search.value.trim() !== keyword) return;
-      const options = page === 'forecast' && Array.isArray(result.products)
+      const options = hospital ? result.hospitals.map(r => ({id:r?.id,label:r?.name})) : page === 'forecast' && Array.isArray(result.products)
         ? result.products.map((product) => ({
           id: product?.id,
           label: typeof product?.name === 'string'
@@ -388,7 +413,7 @@ function bindLookup(box, request, page) {
       if (!Array.isArray(options) || options.some((item) => !isId(item?.id) || typeof item.label !== 'string')) {
         throw new Error('查詢結果格式不正確，請稍後再試。');
       }
-      for (const { id, label } of options) select.add(new Option(label, id));
+      for (const { id, label } of options) select.add(new Option(label, hospital ? 'hospital:' + id : id));
       if (choices && options.length) {
         for (const option of options) {
           const pick = document.createElement('button');
@@ -396,7 +421,7 @@ function bindLookup(box, request, page) {
           pick.className = 'secondary';
           pick.textContent = option.label;
           pick.onclick = () => {
-            select.value = String(option.id);
+            select.value = hospital ? 'hospital:' + option.id : String(option.id);
             choices.replaceChildren();
             status.textContent = '已選擇 ' + option.label;
             select.focus();
@@ -450,9 +475,9 @@ function recordCard(page, row, readOnly) {
     `<p>交接人　${escapeHtml(row.sender)}　接收人　${escapeHtml(row.receiver)}</p>
     ${row.custodian ? `<p>目前保管人　${escapeHtml(row.custodian)}</p>` : ''}${note}
     ${row.rejectionReason ? `<p>拒絕原因　${escapeHtml(row.rejectionReason)}</p>` : ''}`,
-    !readOnly && row.canRespond === true && row.status === '待確認' ? `<form data-response="${row.id}">
+    !readOnly && row.canRespond === true && row.status === '待確認' ? `<form data-response="${row.id}" data-hospital="${row.hospital === true}">
       <label class="field"><span>拒絕原因</span><textarea name="reason" maxlength="1000"></textarea></label>
-      <button type="submit" class="secondary" name="decision" value="accept">確認接收</button>
+      <button type="submit" class="secondary" name="decision" value="accept">${row.hospital ? "確認交接至總倉" : "確認接收"}</button>
       <button type="submit" class="secondary" name="decision" value="reject">拒絕交接</button>
       <p class="empty" role="status"></p>
     </form>` : row.awaitingMe ? '<p>待接收 · 這筆尚未開放在 LINE 確認</p>' : '');
@@ -480,16 +505,18 @@ function forecastRecords(result) {
 function transferRecords(result) {
   if (!Array.isArray(result.transfers)) return result;
   const respondableIds = new Set(Array.isArray(result.respondableIds) ? result.respondableIds.filter(isId) : []);
+  const reviewer = row => isId(result.employeeId) && (row?.hospitalName ? respondableIds.has(row.id) : row?.x_studio_many2one_3?.[0] === result.employeeId);
   const records = result.transfers.slice(0, 50).map((row) => ({
-    awaitingMe: isId(result.employeeId) && row?.x_studio_many2one_3?.[0] === result.employeeId
+    awaitingMe: reviewer(row)
       && row.x_studio_selection_2 === '待確認',
-    canRespond: isId(result.employeeId) && row?.x_studio_many2one_3?.[0] === result.employeeId
+    canRespond: reviewer(row)
       && respondableIds.has(row?.id),
     id: row?.id,
     label: row?.x_studio_many2one_1?.[1] || row?.x_name,
     date: row?.x_studio_date_3,
     sender: row?.x_studio_many2one_2?.[1],
-    receiver: row?.x_studio_many2one_3?.[1],
+    hospital: Boolean(row?.hospitalName),
+    receiver: row?.hospitalName || row?.x_studio_many2one_3?.[1],
     custodian: row?.x_studio_many2one_4?.[1],
     status: row?.x_studio_selection_2 || '未設定',
     rejectionReason: row?.x_studio_text_1,
@@ -986,7 +1013,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
       feedback.textContent = '請填寫拒絕原因，最多 1,000 字。';
       return;
     }
-    if (decision === 'accept' && !window.confirm('確認接收後，機台保管人將改為你。確定接收嗎？')) return;
+    if (decision === 'accept' && !window.confirm(action.dataset.hospital === 'true' ? '確認此筆醫院交接後，機台保管人將改為總倉。確定嗎？' : '確認接收後，機台保管人將改為你。確定接收嗎？')) return;
     action.dataset.pending = 'true';
     const buttons = [...action.querySelectorAll('button')];
     buttons.forEach((button) => { button.disabled = true; });
@@ -1134,6 +1161,7 @@ export function bindOperation(root, profile, api = callApi) {
         // Make requires a numeric transport value. Odoo converts pending amounts to unset.
         if (choice.pending) values.amount = 0;
       }
+      if (custody && (form.querySelector('[data-destination]').value === 'hospital') !== (values.recipientType === 'hospital')) throw Error('請重新選擇交接對象。');
       if (custody && !custody.owns(values.machineId)) throw new Error('請選擇你目前保管的機台。');
       requestId = createRequestId(requestId, values);
       const send = (data) => request('CREATE_RECORD', { model: page, data: { ...data, requestId: requestId.id } });
