@@ -922,7 +922,7 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
           if (data.year !== month.slice(0,4)) throw Error('報表年度不符，請重新查詢。');
           section.querySelector('h2').innerHTML = `業績統計 <span>${escapeHtml(identityName)}</span>`;
           section.setAttribute('aria-label','區域業績統計');
-          regionalSales(report, month, data.areas, identityName, value=>{
+          regionalSales(report, month, data.areas, isManager, value=>{
             monthInput.value=value;
             form.style.display='';
             void load();
@@ -1205,7 +1205,7 @@ export function bindOperation(root, profile, api = callApi) {
 
 
 // Only receives monthly aggregates from the authorized report action.
-function regionalSales(root, month, data, profileName, changeYear) {
+function regionalSales(root, month, data, manager, changeYear) {
   const labels = ['RF','PRP','PELD','以諾康 Innolcon','其他'];
   const colors = ['#155297','#098077','#e99c28','#8556bc','#78879d'];
   const money = n => Math.round(n).toLocaleString('zh-TW');
@@ -1240,7 +1240,8 @@ function regionalSales(root, month, data, profileName, changeYear) {
   const buttons = root.querySelectorAll('.switch button');
   for(let y=Math.max(year,new Date().getFullYear());y>=Math.min(year,2020);y--) ys.add(new Option(y+'年',y));
   ys.value=year;
-  rs.add(new Option('全區',''));
+  if (manager && areas.length !== 1) throw Error('請核對管理區域。');
+  if (manager) { area=areas[0];rs.disabled=true; } else rs.add(new Option('全區',''));
   areas.forEach(a=>rs.add(new Option(a,a)));
   const update = () => changeYear(ys.value+'-'+String(m).padStart(2,'0'));
   ys.onchange=update;
@@ -1266,10 +1267,10 @@ function regionalSales(root, month, data, profileName, changeYear) {
     const pie=total>0 && counts.every(n=>n>=0) ? '<div class="pie" role="img" aria-label="五類產品用量占比" style="background:conic-gradient('+counts.map((n,i)=>{
       const left=cursor;cursor+=100*n/total;return colors[i]+' '+left+'% '+cursor+'%';
     }).join(',')+')"></div>': '<small>'+(counts.some(n=>n<0)?'含負用量，僅列淨數量。':'此期間沒有用量。')+'</small>';
-    const cols=['',...areas];
+    const cols=manager?areas:['',...areas];
     root.querySelector('[data-stats]').innerHTML =
       '<div class="hero">'+escapeHtml(title)+'<strong>NT$ '+money(all[0])+'</strong>總用量　'+qty(total)+'</div>'+
-      '<h3>各區業績與用量</h3>'+line('區域','發票價（元）','用量')+
+      '<h3>'+(manager?'管理區域':'各區')+'業績與用量</h3>'+line('區域','發票價（元）','用量')+
       cols.map(a=>{const v=sum(a);return line(a||'全區',money(v[0]),qty(units(v)))}).join('')+
       '<h3>'+escapeHtml(area||'全區')+' · 產品用量</h3>'+pie+
       labels.map((l,i)=>'<div class="line" style="grid-template-columns:1.8fr 1fr 1fr"><span><i style="background:'+colors[i]+'"></i>'+l+'</span><b>'+qty(counts[i])+'</b><span>'+(total>0&&counts.every(n=>n>=0)?(counts[i]*100/total).toFixed(1)+'%':'—')+'</span></div>').join('')+
