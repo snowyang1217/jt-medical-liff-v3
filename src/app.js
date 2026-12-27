@@ -1,5 +1,5 @@
 import { getProfile, callApi } from './api.js?v=20261222-session';
-import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261225-twd-int';
+import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261227-nav2';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
 import { operationView, bindOperation } from './operations.js?v=20261227-fresh1';
