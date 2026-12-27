@@ -215,9 +215,17 @@ function showSessionRecovery() {
 
 async function start() {
   app.innerHTML = loadingView();
+  let timer;
   try {
-    profile = await getProfile();
-    if (profile) render(launchedPage());
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('登入等候超過 20 秒，請重新整理。若仍無法開啟，請關閉視窗並從捷旭官方帳號重新進入。')), 20000);
+    });
+    const login = getProfile().then(result => {
+      // External login normally navigates away. Keep the timeout if navigation stalls.
+      return result || timeout;
+    });
+    profile = await Promise.race([login, timeout]);
+    render(launchedPage());
   } catch (error) {
     const message = typeof error === 'string' ? error : String(error?.message || '');
     if (error?.code === 'LINE_SESSION_EXPIRED' || String(error?.code) === '401' ||
@@ -228,6 +236,8 @@ async function start() {
     app.innerHTML = '<div class="fatal"><h1>無法啟動系統</h1><p></p><button type="button">重新整理</button></div>';
     app.querySelector('.fatal p').textContent = error.message;
     app.querySelector('.fatal button').addEventListener('click', () => location.reload());
+  } finally {
+    clearTimeout(timer);
   }
 }
 window.addEventListener('hashchange', () => {
