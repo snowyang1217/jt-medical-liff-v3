@@ -12,7 +12,7 @@ export function shell(profile, page, content, availablePages) {
         <div class="user-chip"><span>${escapeHtml(profile.company)}</span><strong>${escapeHtml(profile.name)}</strong></div>
       </header>
       <section class="page">${content}</section>
-      <nav class="tabbar">${CONFIG.navigation.filter(({ id }) => availablePages.has(id)).map((item) => `<button class="tab ${page === item.id ? 'active' : ''}" data-page="${item.id}"><i>${item.icon}</i><span>${item.label}</span></button>`).join('')}</nav>
+      <nav class="tabbar" style="grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr">${CONFIG.navigation.filter(({ id }) => id !== 'machine' && availablePages.has(id)).map((item) => `<button class="tab ${page === item.id ? 'active' : ''}" data-page="${item.id}"><i>${item.icon}</i><span>${item.label}</span></button>`).join('')}</nav>
     </main>`;
 }
 
