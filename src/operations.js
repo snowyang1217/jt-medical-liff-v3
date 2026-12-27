@@ -1207,7 +1207,7 @@ export function bindOperation(root, profile, api = callApi) {
 // Only receives monthly aggregates from the authorized report action.
 function regionalSales(root, month, data, manager, changeYear) {
   const labels = ['RF','PRP','PELD','以諾康 Innolcon','其他'];
-  const colors = ['#155297','#098077','#e99c28','#8556bc','#78879d'];
+  const colors = ['#58b5ef','#51d3b2','#ffca72','#b09aed','#ff948e'];
   const money = n => Math.round(n).toLocaleString('zh-TW');
   const qty = n => n.toLocaleString('zh-TW',{maximumFractionDigits:3});
   const year = Number(month.slice(0,4));
@@ -1216,21 +1216,21 @@ function regionalSales(root, month, data, manager, changeYear) {
   if (!areas.length || !areas.every(a => Array.isArray(data[a]) && data[a].length === 12 &&
     data[a].every(v => Array.isArray(v) && v.length === 7 && v.every(Number.isFinite)))) throw Error('區域彙總不完整，請重新整理。');
   root.innerHTML = `<style>
-  .jt-sales{font-size:14px;color:#173457;font-variant-numeric:tabular-nums}
-  .jt-sales .switch{display:flex;background:#eaf0f6;padding:4px;border-radius:14px;gap:4px}
-  .jt-sales button,.jt-sales select{font:inherit;font-weight:650;border:0;min-height:43px;border-radius:10px;padding:7px;color:#183b5c;background:#edf3f8;min-width:0;flex:1}
-  .jt-sales button[aria-pressed=true]{color:white;background:#124976}
+  .jt-sales{font-size:14px;color:#234459;font-variant-numeric:tabular-nums}
+  .jt-sales .switch{display:flex;background:#e9f7f6;padding:4px;border-radius:14px;gap:4px}
+  .jt-sales button,.jt-sales select{font:inherit;font-weight:650;border:0;min-height:43px;border-radius:10px;padding:7px;color:#1c535c;background:#f1f8fa;min-width:0;flex:1}
+  .jt-sales button[aria-pressed=true]{color:white;background:#087b78}
   .jt-sales .pick{display:flex;gap:7px;margin:10px 0}
-  .jt-sales .hero{background:#10395f;color:white;border-radius:16px;padding:16px}
+  .jt-sales .hero{background:linear-gradient(115deg,#dbf9ef,#e2f3ff);color:#154c5c;border-radius:16px;padding:16px}
   .jt-sales .hero strong{display:block;font-size:clamp(21px,6vw,30px);margin:6px 0;overflow-wrap:anywhere}
-  .jt-sales .line{display:grid;align-items:center;grid-template-columns:1fr 1.6fr 1fr;text-align:right;padding:10px 0;border-bottom:1px solid #e4ebf1;gap:3px}
+  .jt-sales .line{display:grid;align-items:center;grid-template-columns:1fr 1.6fr 1fr;text-align:right;padding:10px 0;border-bottom:1px solid #e0efef;gap:3px}
   .jt-sales .line>:first-child{text-align:left}
   .jt-sales h3{margin:21px 0 9px;font-size:16px}
   .jt-sales .pie{width:164px;height:164px;border-radius:50%;margin:16px auto}
   .jt-sales i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
-  .jt-sales small{display:block;color:#54697d;margin:9px 0;line-height:1.6}
+  .jt-sales small{display:block;color:#506b76;margin:9px 0;line-height:1.6}
   .jt-sales table{width:100%;white-space:nowrap;font-size:13px;border-collapse:collapse}
-  .jt-sales td,.jt-sales th{padding:10px 7px;text-align:right;border-bottom:1px solid #e4ebf1}
+  .jt-sales td,.jt-sales th{padding:10px 7px;text-align:right;border-bottom:1px solid #e0efef}
   .jt-sales th:first-child{position:sticky;left:0;background:white}
   .jt-sales summary{padding:14px 0;cursor:pointer;font-weight:bold}
   </style><div class="jt-sales"><div class="switch">${['月','季','年'].map(x=>'<button type="button">'+x+'</button>').join('')}</div>
