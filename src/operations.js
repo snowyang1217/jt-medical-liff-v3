@@ -916,7 +916,25 @@ function bindRecords(root, request, page, refreshCustody, profileName) {
           status.textContent = '';
           return;
         }
-        if (validOwnerReport(ownerReport, month)) {
+        form.style.display = '';
+        if (teamReport && result.overview.regionalYear) {
+          const data = result.overview.regionalYear;
+          if (data.year !== month.slice(0,4)) throw Error('報表年度不符，請重新查詢。');
+          section.querySelector('h2').innerHTML = `業績統計 <span>${escapeHtml(identityName)}</span>`;
+          section.setAttribute('aria-label','區域業績統計');
+          regionalSales(report, month, data.areas, identityName, value=>{
+            monthInput.value=value;
+            form.style.display='';
+            void load();
+          });
+          form.style.display='none';
+          if (validOwnerReport(ownerReport, month)) {
+            const detail = document.createElement('details');
+            detail.innerHTML='<summary style="padding:16px 0;font-weight:bold">原月報與圖表下載（'+escapeHtml(month)+'）</summary><div></div>';
+            report.append(detail);
+            bindOwnerReport(detail.lastElementChild, month, totalAmount, ownerReport, exportIdentityName);
+          }
+        } else if (validOwnerReport(ownerReport, month)) {
           section.dataset.ownerLayout = '';
           section.querySelector('h2').innerHTML = `業務月報 <span>身份：${escapeHtml(identityName)}</span>`;
           submit.textContent = '本月即時';
@@ -1185,3 +1203,81 @@ export function bindOperation(root, profile, api = callApi) {
   });
 }
 
+
+// Only receives monthly aggregates from the authorized report action.
+function regionalSales(root, month, data, profileName, changeYear) {
+  const labels = ['RF','PRP','PELD','以諾康 Innolcon','其他'];
+  const colors = ['#155297','#098077','#e99c28','#8556bc','#78879d'];
+  const money = n => Math.round(n).toLocaleString('zh-TW');
+  const qty = n => n.toLocaleString('zh-TW',{maximumFractionDigits:3});
+  const year = Number(month.slice(0,4));
+  let m = Number(month.slice(5)), period = root.dataset.range || '月', area = '';
+  const areas = Object.keys(data);
+  if (!areas.length || !areas.every(a => Array.isArray(data[a]) && data[a].length === 12 &&
+    data[a].every(v => Array.isArray(v) && v.length === 7 && v.every(Number.isFinite)))) throw Error('區域彙總不完整，請重新整理。');
+  root.innerHTML = `<style>
+  .jt-sales{font-size:14px;color:#173457;font-variant-numeric:tabular-nums}
+  .jt-sales .switch{display:flex;background:#eaf0f6;padding:4px;border-radius:14px;gap:4px}
+  .jt-sales button,.jt-sales select{font:inherit;font-weight:650;border:0;min-height:43px;border-radius:10px;padding:7px;color:#183b5c;background:#edf3f8;min-width:0;flex:1}
+  .jt-sales button[aria-pressed=true]{color:white;background:#124976}
+  .jt-sales .pick{display:flex;gap:7px;margin:10px 0}
+  .jt-sales .hero{background:#10395f;color:white;border-radius:16px;padding:16px}
+  .jt-sales .hero strong{display:block;font-size:clamp(21px,6vw,30px);margin:6px 0;overflow-wrap:anywhere}
+  .jt-sales .line{display:grid;align-items:center;grid-template-columns:1fr 1.6fr 1fr;text-align:right;padding:10px 0;border-bottom:1px solid #e4ebf1;gap:3px}
+  .jt-sales .line>:first-child{text-align:left}
+  .jt-sales h3{margin:21px 0 9px;font-size:16px}
+  .jt-sales .pie{width:164px;height:164px;border-radius:50%;margin:16px auto}
+  .jt-sales i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+  .jt-sales small{display:block;color:#54697d;margin:9px 0;line-height:1.6}
+  .jt-sales table{width:100%;white-space:nowrap;font-size:13px;border-collapse:collapse}
+  .jt-sales td,.jt-sales th{padding:10px 7px;text-align:right;border-bottom:1px solid #e4ebf1}
+  .jt-sales th:first-child{position:sticky;left:0;background:white}
+  .jt-sales summary{padding:14px 0;cursor:pointer;font-weight:bold}
+  </style><div class="jt-sales"><div class="switch">${['月','季','年'].map(x=>'<button type="button">'+x+'</button>').join('')}</div>
+  <div class="pick"><select aria-label="年度"></select><select aria-label="月份或季度"></select><select aria-label="區域"></select></div>
+  <div aria-live="polite" data-stats></div><button type="button" style="width:100%" data-refresh>更新業績</button></div>`;
+  const [ys,ps,rs] = root.querySelectorAll('select');
+  const buttons = root.querySelectorAll('.switch button');
+  for(let y=Math.max(year,new Date().getFullYear());y>=Math.min(year,2020);y--) ys.add(new Option(y+'年',y));
+  ys.value=year;
+  rs.add(new Option('全區',''));
+  areas.forEach(a=>rs.add(new Option(a,a)));
+  const update = () => changeYear(ys.value+'-'+String(m).padStart(2,'0'));
+  ys.onchange=update;
+  root.querySelector('[data-refresh]').onclick=update;
+  const draw = () => {
+    root.dataset.range=period;
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===period)));
+    const step = period==='年'?12:period==='季'?3:1;
+    const first = Math.floor((m-1)/step)*step;
+    ps.replaceChildren(); ps.hidden=step===12;
+    for(let i=0;i<12;i+=step)ps.add(new Option(step===3?'第'+(i/3+1)+'季':(i+1)+'月',i+1));
+    ps.value=first+1;
+    const sum = (a,start=first,len=step) => {
+      const v = Array(7).fill(0);
+      for(const k of a?[a]:areas)for(const r of data[k].slice(start,start+len))r.forEach((x,i)=>v[i]+=x);
+      return v;
+    };
+    const all=sum(area), units=v=>v.slice(1,6).reduce((a,b)=>a+b,0);
+    const counts=all.slice(1,6), total=units(all);
+    const title=year+'年'+(step===12?'':ps.selectedOptions[0].text)+' · '+(area||'全區');
+    const line=(a,b,c)=>'<div class="line"><span>'+escapeHtml(a)+'</span><b>'+b+'</b><span>'+c+'</span></div>';
+    let cursor=0;
+    const pie=total>0 && counts.every(n=>n>=0) ? '<div class="pie" role="img" aria-label="五類產品用量占比" style="background:conic-gradient('+counts.map((n,i)=>{
+      const left=cursor;cursor+=100*n/total;return colors[i]+' '+left+'% '+cursor+'%';
+    }).join(',')+')"></div>': '<small>'+(counts.some(n=>n<0)?'含負用量，僅列淨數量。':'此期間沒有用量。')+'</small>';
+    const cols=['',...areas];
+    root.querySelector('[data-stats]').innerHTML =
+      '<div class="hero">'+escapeHtml(title)+'<strong>NT$ '+money(all[0])+'</strong>總用量　'+qty(total)+'</div>'+
+      '<h3>各區業績與用量</h3>'+line('區域','發票價（元）','用量')+
+      cols.map(a=>{const v=sum(a);return line(a||'全區',money(v[0]),qty(units(v)))}).join('')+
+      '<h3>'+escapeHtml(area||'全區')+' · 產品用量</h3>'+pie+
+      labels.map((l,i)=>'<div class="line" style="grid-template-columns:1.8fr 1fr 1fr"><span><i style="background:'+colors[i]+'"></i>'+l+'</span><b>'+qty(counts[i])+'</b><span>'+(total>0&&counts.every(n=>n>=0)?(counts[i]*100/total).toFixed(1)+'%':'—')+'</span></div>').join('')+
+      '<small>依填報數量計算占比，金額四捨五入至元。'+(all[6]?'另有 '+all[6]+' 筆待確認，未計入金額及用量。':'')+'</small>'+
+      (step===1?'':'<details open><summary>各月業績（元）</summary><div style="overflow:auto"><table><thead><tr><th>月份</th>'+cols.map(a=>'<th>'+escapeHtml(a||'全區')+'</th>').join('')+'</tr></thead><tbody>'+Array.from({length:step},(_,i)=>'<tr><th>'+(first+i+1)+'月</th>'+cols.map(a=>'<td>'+money(sum(a,first+i,1)[0])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>');
+  };
+  for(const b of buttons)b.onclick=()=>{period=b.textContent;draw()};
+  ps.onchange=()=>{m=Number(ps.value);draw()};
+  rs.onchange=()=>{area=rs.value;draw()};
+  draw();
+}
