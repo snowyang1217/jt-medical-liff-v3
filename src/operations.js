@@ -111,7 +111,7 @@ export function operationView(page, profile, { allowTransferWrites = false } = {
     transfer: `<label class="field"><span>交接機台<b>＊</b></span>
       <select name="machineId" required><option value="">請選擇目前保管的機台</option></select>
     </label><label class="field">交接對象<select data-destination><option value="employee">公司同仁</option><option value="contact">聯絡人（含醫院）</option></select></label>
-    <p data-warehouse-note hidden>送出後由指定同仁確認。任一人確認後，保管人改為總倉，交接紀錄保留聯絡人名稱。</p>` + lookup('receiverId', '接收員工')
+    <p data-warehouse-note hidden>送出後由 Hank 確認。確認後，保管歸屬改為總倉，交接紀錄保留聯絡人名稱。</p>` + lookup('receiverId', '接收員工')
       + input('plannedDate', '預計交接日期', 'date'),
     performance: input('serviceDate', '跟刀日期', 'date', `value="${today()}"`)
       + `<label class="field"><span>跟刀人員</span><select name="assistantId" required><option value="">請選擇跟刀人員或無</option><option value="none">無</option></select></label>
@@ -261,7 +261,7 @@ function bindCompanySearch(root, request) {
         const holder = document.createElement('p');
         holder.textContent = row.x_studio_many2one_2
           ? '目前由 ' + row.x_studio_many2one_2[1] + ' 保管'
-          : '保管人未指定';
+          : row.x_studio_char_3_1 || '保管人未指定';
         card.append(title,holder);
         list.append(card);
         cursor = row.id;
@@ -472,7 +472,7 @@ function recordCard(page, row, readOnly) {
     ${row.expiry ? `<p>有效期限　${escapeHtml(row.expiry)}</p>` : ''}${note}`);
   return card(
     `預計交接日期　${date}<br><span data-transfer-status>交接狀態　${escapeHtml(row.status)}</span>`,
-    `<p>交接人　${escapeHtml(row.sender)}　接收人　${escapeHtml(row.receiver)}</p>
+    `<p>交接人　${escapeHtml(row.sender)}　交接對象　${escapeHtml(row.receiver)}</p>${row.contact ? `<p>確認人　${escapeHtml(row.reviewerName)}</p>` : ''}
     ${row.custodian ? `<p>目前保管人　${escapeHtml(row.custodian)}</p>` : ''}${note}
     ${row.rejectionReason ? `<p>拒絕原因　${escapeHtml(row.rejectionReason)}</p>` : ''}`,
     !readOnly && row.canRespond === true && row.status === '待確認' ? `<form data-response="${row.id}" data-contact="${row.contact === true}">
@@ -505,7 +505,7 @@ function forecastRecords(result) {
 function transferRecords(result) {
   if (!Array.isArray(result.transfers)) return result;
   const respondableIds = new Set(Array.isArray(result.respondableIds) ? result.respondableIds.filter(isId) : []);
-  const reviewer = row => isId(result.employeeId) && (row?.contactName ? respondableIds.has(row.id) : row?.x_studio_many2one_3?.[0] === result.employeeId);
+  const reviewer = row => isId(result.employeeId) && row?.x_studio_many2one_3?.[0] === result.employeeId;
   const records = result.transfers.slice(0, 50).map((row) => ({
     awaitingMe: reviewer(row)
       && row.x_studio_selection_2 === '待確認',
@@ -515,9 +515,10 @@ function transferRecords(result) {
     label: row?.x_studio_many2one_1?.[1] || row?.x_name,
     date: row?.x_studio_date_3,
     sender: row?.x_studio_many2one_2?.[1],
-    contact: Boolean(row?.contactName),
-    receiver: row?.contactName || row?.x_studio_many2one_3?.[1],
-    custodian: row?.x_studio_many2one_4?.[1],
+    contact: Boolean(row?.x_studio_many2one_5_1?.[1]),
+    receiver: row?.x_studio_many2one_5_1?.[1] || row?.x_studio_many2one_3?.[1],
+    reviewerName: row?.x_studio_many2one_3?.[1],
+    custodian: row?.x_studio_many2one_5_1 && row?.x_studio_selection_2 === "已確認" ? "總倉" : row?.x_studio_many2one_4?.[1],
     status: row?.x_studio_selection_2 || '未設定',
     rejectionReason: row?.x_studio_text_1,
     note: row?.x_studio_text_2
