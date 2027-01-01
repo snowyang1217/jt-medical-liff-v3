@@ -35,6 +35,13 @@ export async function callApi(action, payload = {}) {
   if (action === 'SEARCH_TENDER' && response.status === 403) {
     throw new Error('這個 LINE 帳號尚未取得標案查詢權限。');
   }
+  if (response.status === 403 && payload.model === 'performance') {
+    const denial = await response.json().catch(() => null);
+    if (denial?.ok === false && typeof denial.message === 'string' &&
+        /帳號尚未綁定/.test(denial.message)) {
+      throw Object.assign(new Error('請聯絡內勤核對 LINE 與員工綁定。'), { code: 'EMPLOYEE_BINDING_REQUIRED' });
+    }
+  }
   if (response.status === 403) throw new Error('這個 LINE 帳號尚未取得此功能的使用權限。');
   if (!response.ok) throw new Error(unavailable);
   const result = await response.json().catch(() => {
