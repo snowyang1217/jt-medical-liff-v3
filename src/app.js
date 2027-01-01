@@ -1,4 +1,4 @@
-import { getProfile, callApi } from './api.js?v=20261222-session';
+import { getProfile, callApi } from './api.js?v=20270101-binding';
 import { shell, homeView, inventoryView, inventoryResults, tenderView, tenderResults, loadingView } from './views.js?v=20261227-nav2';
 
 import { CONFIG } from './config.js?v=20261125-ai-assistant';
@@ -115,7 +115,24 @@ function bindEvents() {
     refresh.onclick = () => loadMyTenders(refresh);
     loadMyTenders(refresh);
   }
-  bindOperation(app.querySelector('[data-operation]'), profile);
+  const root = app.querySelector('[data-operation]');
+  bindOperation(root, profile, async (action, payload) => {
+    try {
+      return await callApi(action, payload);
+    } catch (error) {
+      if (error?.code === 'EMPLOYEE_BINDING_REQUIRED' && root?.isConnected &&
+          !root.querySelector('[data-binding-help]')) {
+        const help = document.createElement('section');
+        help.dataset.bindingHelp = '';
+        help.className = 'notice';
+        help.setAttribute('role', 'alert');
+        help.innerHTML = '<h2>請先確認員工綁定</h2><p>請聯絡內勤核對此 LINE 帳號。現場綁定時，請在內勤協助下確認本人，等內勤在 Odoo 儲存後再重新檢查。</p><a href="./?page=onsite">開啟現場綁定</a><p>離開或重新檢查會清除未送出的內容，請先自行保留。</p><button type="button">已完成綁定，重新檢查</button>';
+        help.querySelector('button').onclick = () => location.reload();
+        root.prepend(help);
+      }
+      throw error;
+    }
+  });
 }
 
 async function loadMyTenders(button) {
